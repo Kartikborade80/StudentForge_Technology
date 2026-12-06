@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { fetchPublicSite } from "@/lib/api";
 import { Navbar } from "@/components/Navbar";
@@ -16,6 +17,9 @@ import {
   Cpu,
   GraduationCap,
   Award,
+  Linkedin,
+  Github,
+  Globe,
 } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -319,13 +323,14 @@ export default async function HomePage() {
               <div className="lg:col-span-5">
                 <div className="rounded-2xl border border-slate-200 bg-white p-7 card-surface">
                   <div className="flex items-center gap-4">
-                    <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#23125E] to-[#5E24E4] font-display text-xl font-bold text-white shadow-lg shadow-violet-900/20">
-                      {(settings?.founder_name || "KB")
-                        .replace(/^Er\.\s*/i, "")
-                        .split(" ")
-                        .map((w) => w[0])
-                        .slice(0, 2)
-                        .join("")}
+                    <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-2xl border border-violet-200 shadow-lg shadow-violet-900/20">
+                      <Image
+                        src="/images/founder-kartik-borade.jpg"
+                        alt="Kartik Borade — Founder, StudentForge Technology"
+                        width={128}
+                        height={128}
+                        className="h-full w-full object-cover object-top"
+                      />
                     </div>
                     <div>
                       <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#5E24E4]">
@@ -337,19 +342,48 @@ export default async function HomePage() {
                       </h3>
                       <p className="text-xs font-medium text-slate-500">
                         {settings?.founder_title ||
-                          "Founder & Chief Systems Architect"}
+                          "Founder, StudentForge Technology"}
                       </p>
                     </div>
                   </div>
                   <blockquote className="mt-5 rounded-xl bg-slate-50 p-4 text-sm italic leading-relaxed text-slate-700 border-l-4 border-[#5E24E4]">
                     &ldquo;
                     {settings?.founder_quote ||
-                      "Your academic project should be the strongest engineering system on your resume."}
+                      "Your academic project should not end at the viva table—it should be the strongest engineering system on your resume."}
                     &rdquo;
                   </blockquote>
                   <p className="mt-4 text-xs leading-relaxed text-slate-600 line-clamp-3">
                     {settings?.founder_bio}
                   </p>
+                  <div className="mt-4 flex flex-wrap items-center gap-2 pt-2">
+                    <a
+                      href={settings?.founder_linkedin || "https://www.linkedin.com/in/kartikborade/"}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-violet-300 hover:text-[#5E24E4]"
+                    >
+                      <Linkedin className="h-3.5 w-3.5" />
+                      LinkedIn
+                    </a>
+                    <a
+                      href={settings?.founder_github || "https://github.com/Kartikborade80"}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-violet-300 hover:text-[#5E24E4]"
+                    >
+                      <Github className="h-3.5 w-3.5" />
+                      GitHub
+                    </a>
+                    <a
+                      href={settings?.founder_portfolio || "https://kartik-borade-portfolio.vercel.app/"}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded-md border border-violet-200 bg-violet-50 px-2.5 py-1 text-[11px] font-semibold text-[#5E24E4] hover:bg-violet-100"
+                    >
+                      <Globe className="h-3.5 w-3.5" />
+                      Portfolio
+                    </a>
+                  </div>
                   <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4 text-xs">
                     <span className="font-medium text-slate-500">
                       {settings?.founder_education}

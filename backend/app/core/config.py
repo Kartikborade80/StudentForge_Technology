@@ -15,12 +15,16 @@ class Settings(BaseSettings):
     DEBUG: bool = False
     API_V1_PREFIX: str = "/api/v1"
     FRONTEND_URL: str = "http://localhost:3000"
-    ALLOWED_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000"
+    ADMIN_PORTAL_URL: str = "https://studentforge-admin.vercel.app"
+    ALLOWED_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000,https://studentforge-technology.vercel.app,https://studentforge-admin.vercel.app"
 
     # JWT Security
     JWT_SECRET_KEY: str = "change-me-in-production-to-a-256-bit-random-secret"
     JWT_ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 10080  # 7 days
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 10080  # 7 days for student/team sessions
+    ADMIN_TOKEN_EXPIRE_MINUTES: int = 120    # 2 hours strict expiration for admin portal sessions
+    MAX_FAILED_LOGIN_ATTEMPTS: int = 5
+    LOGIN_LOCKOUT_MINUTES: int = 15
 
     # Database (Supabase PostgreSQL required in production/development; SQLite allowed only when APP_ENV=test)
     DATABASE_URL: str = ""
@@ -54,7 +58,13 @@ class Settings(BaseSettings):
 
     @property
     def cors_origins(self) -> List[str]:
-        return [o.strip() for o in self.ALLOWED_ORIGINS.split(",") if o.strip()]
+        origins: List[str] = []
+        for raw in [self.ALLOWED_ORIGINS, self.FRONTEND_URL, self.ADMIN_PORTAL_URL]:
+            for item in (raw or "").split(","):
+                cleaned = item.strip().rstrip("/")
+                if cleaned and cleaned != "*" and cleaned not in origins:
+                    origins.append(cleaned)
+        return origins
 
     @property
     def normalized_database_url(self) -> str:

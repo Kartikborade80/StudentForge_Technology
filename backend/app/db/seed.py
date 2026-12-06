@@ -53,7 +53,7 @@ def init_and_seed(db: Session) -> None:
                     "GitHub versioning through live domain deployment and confident viva defense."
                 ),
                 founder_name="Kartik Borade",
-                founder_title="Founder & Chief Systems Architect",
+                founder_title="Founder, StudentForge Technology",
                 founder_bio=(
                     "Full-stack systems architect and technical mentor specializing in Python/FastAPI "
                     "backends, Next.js cloud platforms, PostgreSQL/Supabase data systems, and applied AI. "
@@ -66,11 +66,12 @@ def init_and_seed(db: Session) -> None:
                     "strongest engineering system on your GitHub profile and resume."
                 ),
                 founder_email="kartikborade2006@gmail.com",
-                founder_phone="+91 98230 45120",
-                founder_linkedin="https://linkedin.com/in/studentforge-founder",
+                founder_phone="+91 8010374800",
+                founder_linkedin="https://www.linkedin.com/in/kartikborade/",
                 founder_github="https://github.com/Kartikborade80",
+                founder_portfolio="https://kartik-borade-portfolio.vercel.app/",
                 company_email="kartikborade2006@gmail.com",
-                company_phone="+91 98230 45120",
+                company_phone="+91 8010374800",
                 company_address="Pune, Maharashtra, India",
                 stats_projects_delivered="100%",
                 stats_institutions_served="Diploma & Degree",
@@ -78,6 +79,20 @@ def init_and_seed(db: Session) -> None:
                 stats_mentor_count="1-on-1",
             )
         )
+
+    else:
+        if site.company_phone == "+91 98230 45120":
+            site.company_phone = "+91 8010374800"
+        if site.founder_phone == "+91 98230 45120":
+            site.founder_phone = "+91 8010374800"
+        if site.founder_title == "Founder & Chief Systems Architect":
+            site.founder_title = "Founder, StudentForge Technology"
+        if site.founder_linkedin in ("", "https://linkedin.com/in/studentforge-founder"):
+            site.founder_linkedin = "https://www.linkedin.com/in/kartikborade/"
+        if not site.founder_github:
+            site.founder_github = "https://github.com/Kartikborade80"
+        if not getattr(site, "founder_portfolio", ""):
+            site.founder_portfolio = "https://kartik-borade-portfolio.vercel.app/"
 
     # 2. Core Service Packages
     packages_seed = [
@@ -222,13 +237,15 @@ def init_and_seed(db: Session) -> None:
                 password_hash=hash_password(settings.SEED_ADMIN_PASSWORD),
                 role="ADMIN",
                 full_name="Kartik Borade (Administrator)",
-                phone="+91 98230 45120",
+                phone="+91 8010374800",
                 college="StudentForge Technology HQ",
                 degree_program="Administration",
                 is_active=True,
                 password_set_at=datetime.now(timezone.utc),
             )
         )
+    elif admin and admin.phone == "+91 98230 45120":
+        admin.phone = "+91 8010374800"
 
     db.commit()
 

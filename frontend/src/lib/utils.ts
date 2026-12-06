@@ -1,3 +1,18 @@
+export const DEFAULT_SUPPORT_PHONE = "+91 8010374800";
+
+export function toTelHref(phone: string | null | undefined): string {
+  const digits = (phone || DEFAULT_SUPPORT_PHONE).replace(/[^\d+]/g, "");
+  return `tel:${digits.startsWith("+") ? digits : `+${digits}`}`;
+}
+
+export function toWhatsAppHref(
+  phone: string | null | undefined,
+  message = "Hello Kartik, I would like to discuss a project with StudentForge Technology."
+): string {
+  const digits = (phone || DEFAULT_SUPPORT_PHONE).replace(/\D/g, "");
+  return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+}
+
 export function formatInr(amount: number): string {
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
@@ -46,6 +61,16 @@ export const PROJECT_STATUS_META: Record<
     label: "Request Submitted",
     colorClass: "bg-indigo-50 text-indigo-700 border-indigo-200",
     dotClass: "bg-indigo-500",
+  },
+  APPROVED: {
+    label: "Approved",
+    colorClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    dotClass: "bg-emerald-500",
+  },
+  REJECTED: {
+    label: "Rejected",
+    colorClass: "bg-rose-50 text-rose-700 border-rose-200",
+    dotClass: "bg-rose-600",
   },
   IN_REVIEW: {
     label: "Architecture Review",

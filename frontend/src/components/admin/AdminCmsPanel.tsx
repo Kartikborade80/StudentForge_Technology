@@ -98,6 +98,7 @@ export function AdminCmsPanel({
       founder_phone: "",
       founder_linkedin: "",
       founder_github: "",
+      founder_portfolio: "",
       company_email: "",
       company_phone: "",
       company_address: "",
@@ -791,6 +792,18 @@ export function AdminCmsPanel({
                   setSettingsForm({
                     ...settingsForm,
                     founder_github: e.target.value,
+                  })
+                }
+                className="h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm"
+              />
+              <input
+                type="text"
+                placeholder="Founder Portfolio URL"
+                value={settingsForm.founder_portfolio || ""}
+                onChange={(e) =>
+                  setSettingsForm({
+                    ...settingsForm,
+                    founder_portfolio: e.target.value,
                   })
                 }
                 className="h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm"

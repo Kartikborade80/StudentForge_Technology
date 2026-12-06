@@ -12,6 +12,7 @@ from app.db.models import (
 )
 from app.db.session import get_db
 from app.schemas.schemas import ContactInquiryBody
+from app.services.email_service import send_contact_inquiry_emails
 
 router = APIRouter(prefix="/public", tags=["Public Website"])
 
@@ -84,6 +85,7 @@ def serialize_settings(s: Optional[SiteSetting]) -> Optional[dict]:
         "founder_phone": s.founder_phone,
         "founder_linkedin": s.founder_linkedin,
         "founder_github": s.founder_github,
+        "founder_portfolio": getattr(s, "founder_portfolio", "") or "",
         "company_email": s.company_email,
         "company_phone": s.company_phone,
         "company_address": s.company_address,
@@ -209,6 +211,21 @@ def submit_contact_inquiry(payload: ContactInquiryBody, db: Session = Depends(ge
         status="NEW",
     )
     db.add(inquiry)
+    db.flush()
+    visitor_log, admin_log = send_contact_inquiry_emails(
+        db,
+        name=inquiry.name,
+        email=inquiry.email,
+        phone=inquiry.phone,
+        academic_level=inquiry.academic_level,
+        subject_line=inquiry.subject,
+        message=inquiry.message,
+    )
     db.commit()
     db.refresh(inquiry)
-    return {"success": True, "inquiry_id": inquiry.id}
+    return {
+        "success": True,
+        "inquiry_id": inquiry.id,
+        "email_status": visitor_log.status,
+        "admin_alert_status": admin_log.status,
+    }

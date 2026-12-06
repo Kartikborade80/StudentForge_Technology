@@ -45,6 +45,13 @@ class User(Base):
     degree_program: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     semester: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    mfa_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    mfa_secret: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    mfa_email_code_hash: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    mfa_email_code_expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    failed_login_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    locked_until: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    token_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     password_set_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     last_login_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
@@ -331,6 +338,7 @@ class SiteSetting(Base):
     founder_phone: Mapped[str] = mapped_column(Text, nullable=False)
     founder_linkedin: Mapped[str] = mapped_column(Text, nullable=False, default="")
     founder_github: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    founder_portfolio: Mapped[str] = mapped_column(Text, nullable=False, default="")
     company_email: Mapped[str] = mapped_column(Text, nullable=False)
     company_phone: Mapped[str] = mapped_column(Text, nullable=False)
     company_address: Mapped[str] = mapped_column(Text, nullable=False)
@@ -393,3 +401,13 @@ class AuditLog(Base):
     resource_id: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     details: Mapped[dict[str, Any]] = mapped_column(JsonCol, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class AuthRateLimit(Base):
+    __tablename__ = "auth_rate_limits"
+
+    key: Mapped[str] = mapped_column(String(255), primary_key=True)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    window_started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
+    locked_until: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow)

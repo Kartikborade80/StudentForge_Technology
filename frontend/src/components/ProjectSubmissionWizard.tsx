@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { apiFetch, PackageDTO } from "@/lib/api";
 import { formatInr } from "@/lib/utils";
+import { ProcessingModal } from "@/components/ui/LoadingStates";
 import {
   CheckCircle2,
   Clock,
@@ -1033,6 +1034,11 @@ export function ProjectSubmissionWizard({
           </div>
         </div>
       </aside>
+      <ProcessingModal
+        open={submitting}
+        title="Submitting your project request..."
+        message="Please wait while we generate your Unique User ID, billing invoice, and dispatch your confirmation email."
+      />
     </form>
   );
 }

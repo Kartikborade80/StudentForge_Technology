@@ -12,6 +12,7 @@ import {
   SiteSettingDTO,
 } from "@/lib/api";
 import { formatDateShort, formatInr, PROJECT_STATUS_META } from "@/lib/utils";
+import { DashboardSkeleton } from "@/components/ui/LoadingStates";
 import { AdminProject, AdminProjectsPanel } from "./admin/AdminProjectsPanel";
 import {
   AdminDev,
@@ -95,6 +96,15 @@ interface AdminOverviewData {
     error_message: string | null;
     created_at: string;
   }>;
+  audit_logs?: Array<{
+    id: string;
+    actor_email: string | null;
+    action: string;
+    resource_type: string;
+    resource_id: string | null;
+    details: Record<string, unknown>;
+    created_at: string;
+  }>;
 }
 
 export function AdminDashboardClient() {
@@ -102,6 +112,7 @@ export function AdminDashboardClient() {
   const [tab, setTab] = useState<AdminTab>("overview");
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<AdminOverviewData | null>(null);
+  const [retryingEmailId, setRetryingEmailId] = useState<string | null>(null);
 
   const fetchOverview = useCallback(async () => {
     try {
@@ -140,16 +151,19 @@ export function AdminDashboardClient() {
     await fetchOverview();
   };
 
+  const handleRetryEmail = async (logId: string) => {
+    setRetryingEmailId(logId);
+    try {
+      await apiFetch(`/admin/email-logs/${logId}/retry`, { method: "POST" });
+      await fetchOverview();
+    } finally {
+      setRetryingEmailId(null);
+    }
+  };
+
   if (loading || !data) {
     return (
-      <div className="min-h-screen bg-[#F8F9FC] flex items-center justify-center">
-        <div className="text-center">
-          <Loader2 className="mx-auto h-9 w-9 animate-spin text-[#5E24E4]" />
-          <p className="mt-3 text-sm font-medium text-slate-600">
-            Loading StudentForge Administrative Control Center...
-          </p>
-        </div>
-      </div>
+      <DashboardSkeleton title="Loading StudentForge Administrative Control Center..." />
     );
   }
 
@@ -211,13 +225,15 @@ export function AdminDashboardClient() {
                   {data.admin.user_code}
                 </div>
               </div>
-              <Link
-                href="/"
+              <a
+                href="https://studentforge-technology.vercel.app"
+                target="_blank"
+                rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-200 hover:text-white"
               >
                 <Home className="h-3.5 w-3.5" />
                 View Live Site
-              </Link>
+              </a>
               <button
                 type="button"
                 onClick={handleLogout}
@@ -601,18 +617,68 @@ export function AdminDashboardClient() {
                             {formatDateShort(log.created_at)}
                             {log.user_code ? ` • ID: ${log.user_code}` : ""}
                           </span>
-                          {log.setup_link && (
-                            <a
-                              href={log.setup_link}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-1 font-semibold text-[#5E24E4] hover:underline"
-                            >
-                              Open Setup Link
-                              <ExternalLink className="h-3 w-3" />
-                            </a>
-                          )}
+                          <div className="flex items-center gap-3">
+                            {log.status !== "SENT_SMTP" && (
+                              <button
+                                type="button"
+                                disabled={retryingEmailId === log.id}
+                                onClick={() => handleRetryEmail(log.id)}
+                                className="inline-flex items-center gap-1 font-semibold text-amber-700 hover:underline disabled:opacity-60 cursor-pointer"
+                              >
+                                {retryingEmailId === log.id && (
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                )}
+                                {retryingEmailId === log.id
+                                  ? "Retrying..."
+                                  : "Retry SMTP"}
+                              </button>
+                            )}
+                            {log.setup_link && (
+                              <a
+                                href={log.setup_link}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 font-semibold text-[#5E24E4] hover:underline"
+                              >
+                                Open Setup Link
+                                <ExternalLink className="h-3 w-3" />
+                              </a>
+                            )}
+                          </div>
                         </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 card-surface">
+                <h2 className="font-display text-lg font-bold text-slate-900 flex items-center gap-2 mb-4">
+                  <ShieldCheck className="h-5 w-5 text-[#5E24E4]" />
+                  Security &amp; Admin Activity Audit Log
+                </h2>
+                {!data.audit_logs || data.audit_logs.length === 0 ? (
+                  <p className="text-xs text-slate-500">
+                    Admin logins, MFA checks, approvals, and edits appear here.
+                  </p>
+                ) : (
+                  <div className="space-y-2 max-h-[320px] overflow-y-auto pr-1">
+                    {data.audit_logs.slice(0, 25).map((item) => (
+                      <div
+                        key={item.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50 px-3 py-2 text-[11px]"
+                      >
+                        <div>
+                          <span className="font-mono font-bold text-[#5E24E4]">
+                            {item.action}
+                          </span>
+                          <span className="text-slate-600 ml-2">
+                            {item.actor_email || "system"} • {item.resource_type}
+                          </span>
+                        </div>
+                        <span className="text-slate-400">
+                          {formatDateShort(item.created_at)}
+                        </span>
                       </div>
                     ))}
                   </div>

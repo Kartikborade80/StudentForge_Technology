@@ -16,6 +16,13 @@ CREATE TABLE IF NOT EXISTS public.users (
   degree_program text,
   semester text,
   is_active boolean NOT NULL DEFAULT true,
+  mfa_enabled boolean NOT NULL DEFAULT false,
+  mfa_secret text,
+  mfa_email_code_hash text,
+  mfa_email_code_expires_at timestamptz,
+  failed_login_attempts integer NOT NULL DEFAULT 0,
+  locked_until timestamptz,
+  token_version integer NOT NULL DEFAULT 1,
   password_set_at timestamptz,
   last_login_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -275,6 +282,7 @@ CREATE TABLE IF NOT EXISTS public.site_settings (
   founder_phone text NOT NULL,
   founder_linkedin text NOT NULL DEFAULT '',
   founder_github text NOT NULL DEFAULT '',
+  founder_portfolio text NOT NULL DEFAULT '',
   company_email text NOT NULL,
   company_phone text NOT NULL,
   company_address text NOT NULL,
@@ -335,3 +343,11 @@ CREATE TABLE IF NOT EXISTS public.audit_logs (
 );
 
 CREATE INDEX IF NOT EXISTS idx_audit_logs_actor_user_id ON public.audit_logs (actor_user_id);
+
+CREATE TABLE IF NOT EXISTS public.auth_rate_limits (
+  key varchar(255) PRIMARY KEY,
+  attempts integer NOT NULL DEFAULT 0,
+  window_started_at timestamptz NOT NULL DEFAULT now(),
+  locked_until timestamptz,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);

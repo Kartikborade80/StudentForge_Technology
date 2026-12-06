@@ -24,6 +24,7 @@ from app.services.auth_service import (
     generate_unique_user_code,
 )
 from app.services.email_service import (
+    send_admin_new_project_email,
     send_student_onboarding_email,
     send_team_member_invite_email,
 )
@@ -273,6 +274,18 @@ def submit_project_request(payload: ProjectSubmitRequest, db: Session = Depends(
         package_name=pkg.name,
         order_code=project.order_code,
         invoice_number=invoice.invoice_number,
+        amount_paid=amount_paid,
+    )
+    send_admin_new_project_email(
+        db,
+        student_name=lead_user.full_name,
+        student_email=lead_user.email,
+        user_code=lead_user.user_code,
+        order_code=project.order_code,
+        project_title=project.title,
+        package_name=pkg.name,
+        amount_paid=amount_paid,
+        payment_method=effective_payment_method,
     )
 
     team_email_previews = []

@@ -17,6 +17,7 @@ settings = get_settings()
 bearer_scheme = HTTPBearer(auto_error=False)
 
 SESSION_COOKIE_NAME = "sf_access_token"
+CSRF_COOKIE_NAME = "sf_csrf_token"
 
 
 def hash_password(password: str) -> str:
@@ -64,17 +65,24 @@ def create_access_token(
     role: str,
     user_code: str,
     email: str,
+    token_version: int = 1,
     expires_minutes: Optional[int] = None,
 ) -> str:
-    expire_delta = timedelta(
-        minutes=expires_minutes or settings.ACCESS_TOKEN_EXPIRE_MINUTES
+    default_minutes = (
+        settings.ADMIN_TOKEN_EXPIRE_MINUTES
+        if role == "ADMIN"
+        else settings.ACCESS_TOKEN_EXPIRE_MINUTES
     )
+    expire_delta = timedelta(minutes=expires_minutes or default_minutes)
     now = datetime.now(timezone.utc)
     payload: Dict[str, Any] = {
         "sub": subject_user_id,
         "role": role,
         "user_code": user_code,
         "email": email,
+        "tv": token_version,
+        "scope": "session",
+        "jti": secrets.token_hex(8),
         "iat": int(now.timestamp()),
         "exp": int((now + expire_delta).timestamp()),
     }
@@ -83,6 +91,33 @@ def create_access_token(
         settings.JWT_SECRET_KEY,
         algorithm=settings.JWT_ALGORITHM,
     )
+
+
+def create_mfa_challenge_token(user_id: str, email: str) -> str:
+    now = datetime.now(timezone.utc)
+    payload: Dict[str, Any] = {
+        "sub": user_id,
+        "email": email,
+        "scope": "admin_mfa_challenge",
+        "jti": secrets.token_hex(8),
+        "iat": int(now.timestamp()),
+        "exp": int((now + timedelta(minutes=5)).timestamp()),
+    }
+    return jwt.encode(
+        payload,
+        settings.JWT_SECRET_KEY,
+        algorithm=settings.JWT_ALGORITHM,
+    )
+
+
+def verify_mfa_challenge_token(token: str) -> Dict[str, Any]:
+    payload = decode_access_token(token)
+    if payload.get("scope") != "admin_mfa_challenge":
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid MFA challenge token.",
+        )
+    return payload
 
 
 def decode_access_token(token: str) -> Dict[str, Any]:
@@ -131,6 +166,11 @@ def get_current_user(
         )
 
     payload = decode_access_token(token)
+    if payload.get("scope", "session") != "session":
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="MFA verification required.",
+        )
     user_id = payload.get("sub")
     if not user_id:
         raise HTTPException(
@@ -142,7 +182,12 @@ def get_current_user(
     if not user or not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Account is inactive or not found.",
+            detail="Authentication failed.",
+        )
+    if payload.get("tv") is not None and payload.get("tv") != user.token_version:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session expired or logged out. Please sign in again.",
         )
     return user
 

@@ -118,6 +118,7 @@ export function AdminProjectsPanel({
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [selectedId, setSelectedId] = useState<string>(projects[0]?.id || "");
   const [saving, setSaving] = useState(false);
+  const [deciding, setDeciding] = useState<string | null>(null);
   const [feedback, setFeedback] = useState("");
 
   const activeProject =
@@ -236,6 +237,34 @@ export function AdminProjectsPanel({
       }
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleProjectDecision = async (decision: "APPROVED" | "REJECTED") => {
+    if (!activeProject) return;
+    setDeciding(decision);
+    setFeedback("");
+    try {
+      const reason =
+        decision === "APPROVED"
+          ? "Project request approved and cleared for architecture kickoff."
+          : "Project request requires revision or cannot proceed under current criteria.";
+      const res = await apiFetch(`/admin/projects/${activeProject.id}/decision`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ decision, reason }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setFeedback(
+          `Project marked ${decision} (email: ${data.email_status || "logged"}).`
+        );
+        await onRefresh();
+      } else {
+        setFeedback(data.detail || "Decision failed.");
+      }
+    } finally {
+      setDeciding(null);
     }
   };
 
@@ -440,6 +469,35 @@ export function AdminProjectsPanel({
                     Invoice PDF ({activeProject.invoices[0].invoice_number})
                   </button>
                 )}
+              </div>
+
+              <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+                <button
+                  type="button"
+                  disabled={deciding !== null}
+                  onClick={() => handleProjectDecision("APPROVED")}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60 cursor-pointer"
+                >
+                  {deciding === "APPROVED" && (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  )}
+                  {deciding === "APPROVED"
+                    ? "Approving & Notifying..."
+                    : "Approve Request & Notify"}
+                </button>
+                <button
+                  type="button"
+                  disabled={deciding !== null}
+                  onClick={() => handleProjectDecision("REJECTED")}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-60 cursor-pointer"
+                >
+                  {deciding === "REJECTED" && (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  )}
+                  {deciding === "REJECTED"
+                    ? "Updating & Notifying..."
+                    : "Reject Request & Notify"}
+                </button>
               </div>
 
               <div className="mt-4 grid grid-cols-1 gap-3 text-xs text-slate-700 sm:grid-cols-2">

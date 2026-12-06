@@ -2,7 +2,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import or_
 from sqlalchemy.orm import Session, joinedload
 
-from app.core.security import get_current_user
+from app.core.security import (
+    create_access_token,
+    get_current_user,
+    hash_password,
+    verify_password,
+)
 from app.db.models import (
     Notification,
     NotificationRead,
@@ -13,7 +18,9 @@ from app.db.models import (
 from app.db.session import get_db
 from app.schemas.schemas import (
     AddTeamMemberBody,
+    ChangePasswordBody,
     MarkNotificationsReadBody,
+    StudentProfileUpdateBody,
     UpdateTeamMemberBody,
 )
 from app.services.auth_service import (
@@ -215,8 +222,10 @@ def get_student_dashboard(
             "email": current_user.email,
             "role": current_user.role,
             "full_name": current_user.full_name,
+            "phone": current_user.phone,
             "college": current_user.college,
             "degree_program": current_user.degree_program,
+            "semester": current_user.semester,
         },
         "projects": [serialize_project_for_dashboard(p) for p in projects],
         "notifications": [
@@ -379,6 +388,63 @@ def update_team_member(
     return {"success": True}
 
 
+@router.patch("/profile")
+def update_student_profile(
+    payload: StudentProfileUpdateBody,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if payload.full_name is not None:
+        current_user.full_name = payload.full_name.strip()
+    if payload.phone is not None:
+        current_user.phone = payload.phone.strip() or None
+    if payload.college is not None:
+        current_user.college = payload.college.strip() or None
+    if payload.degree_program is not None:
+        current_user.degree_program = payload.degree_program.strip() or None
+    if payload.semester is not None:
+        current_user.semester = payload.semester.strip() or None
+    db.commit()
+    db.refresh(current_user)
+    return {
+        "success": True,
+        "user": {
+            "id": current_user.id,
+            "user_code": current_user.user_code,
+            "email": current_user.email,
+            "role": current_user.role,
+            "full_name": current_user.full_name,
+            "phone": current_user.phone,
+            "college": current_user.college,
+            "degree_program": current_user.degree_program,
+            "semester": current_user.semester,
+        },
+    }
+
+
+@router.post("/change-password")
+def change_student_password(
+    payload: ChangePasswordBody,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not current_user.password_hash or not verify_password(
+        payload.current_password, current_user.password_hash
+    ):
+        raise HTTPException(status_code=400, detail="Current password is incorrect.")
+    current_user.password_hash = hash_password(payload.new_password)
+    current_user.token_version += 1
+    db.commit()
+    fresh_token = create_access_token(
+        current_user.id,
+        current_user.role,
+        current_user.user_code,
+        current_user.email,
+        token_version=current_user.token_version,
+    )
+    return {"success": True, "access_token": fresh_token}
+
+
 @router.delete("/team/{member_id}")
 def remove_team_member(
     member_id: str,
@@ -395,6 +461,63 @@ def remove_team_member(
     db.delete(member)
     db.commit()
     return {"success": True}
+
+
+@router.patch("/profile")
+def update_student_profile(
+    payload: StudentProfileUpdateBody,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if payload.full_name is not None:
+        current_user.full_name = payload.full_name.strip()
+    if payload.phone is not None:
+        current_user.phone = payload.phone.strip() or None
+    if payload.college is not None:
+        current_user.college = payload.college.strip() or None
+    if payload.degree_program is not None:
+        current_user.degree_program = payload.degree_program.strip() or None
+    if payload.semester is not None:
+        current_user.semester = payload.semester.strip() or None
+    db.commit()
+    db.refresh(current_user)
+    return {
+        "success": True,
+        "user": {
+            "id": current_user.id,
+            "user_code": current_user.user_code,
+            "email": current_user.email,
+            "role": current_user.role,
+            "full_name": current_user.full_name,
+            "phone": current_user.phone,
+            "college": current_user.college,
+            "degree_program": current_user.degree_program,
+            "semester": current_user.semester,
+        },
+    }
+
+
+@router.post("/change-password")
+def change_student_password(
+    payload: ChangePasswordBody,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not current_user.password_hash or not verify_password(
+        payload.current_password, current_user.password_hash
+    ):
+        raise HTTPException(status_code=400, detail="Current password is incorrect.")
+    current_user.password_hash = hash_password(payload.new_password)
+    current_user.token_version += 1
+    db.commit()
+    fresh_token = create_access_token(
+        current_user.id,
+        current_user.role,
+        current_user.user_code,
+        current_user.email,
+        token_version=current_user.token_version,
+    )
+    return {"success": True, "access_token": fresh_token}
 
 
 @router.post("/notifications/read")
@@ -421,3 +544,60 @@ def mark_notifications_read(
             )
     db.commit()
     return {"success": True}
+
+
+@router.patch("/profile")
+def update_student_profile(
+    payload: StudentProfileUpdateBody,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if payload.full_name is not None:
+        current_user.full_name = payload.full_name.strip()
+    if payload.phone is not None:
+        current_user.phone = payload.phone.strip() or None
+    if payload.college is not None:
+        current_user.college = payload.college.strip() or None
+    if payload.degree_program is not None:
+        current_user.degree_program = payload.degree_program.strip() or None
+    if payload.semester is not None:
+        current_user.semester = payload.semester.strip() or None
+    db.commit()
+    db.refresh(current_user)
+    return {
+        "success": True,
+        "user": {
+            "id": current_user.id,
+            "user_code": current_user.user_code,
+            "email": current_user.email,
+            "role": current_user.role,
+            "full_name": current_user.full_name,
+            "phone": current_user.phone,
+            "college": current_user.college,
+            "degree_program": current_user.degree_program,
+            "semester": current_user.semester,
+        },
+    }
+
+
+@router.post("/change-password")
+def change_student_password(
+    payload: ChangePasswordBody,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not current_user.password_hash or not verify_password(
+        payload.current_password, current_user.password_hash
+    ):
+        raise HTTPException(status_code=400, detail="Current password is incorrect.")
+    current_user.password_hash = hash_password(payload.new_password)
+    current_user.token_version += 1
+    db.commit()
+    fresh_token = create_access_token(
+        current_user.id,
+        current_user.role,
+        current_user.user_code,
+        current_user.email,
+        token_version=current_user.token_version,
+    )
+    return {"success": True, "access_token": fresh_token}

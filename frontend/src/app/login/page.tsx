@@ -96,12 +96,6 @@ export default function StudentLoginPage() {
         </Link>
         <div className="flex items-center gap-4 text-xs sm:text-sm">
           <Link
-            href="/admin/login"
-            className="text-slate-300 hover:text-white transition-colors"
-          >
-            Admin Portal
-          </Link>
-          <Link
             href="/"
             className="inline-flex items-center gap-1.5 text-violet-200 hover:text-white"
           >
@@ -221,7 +215,7 @@ export default function StudentLoginPage() {
                   {loading ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" />
-                      Signing In...
+                      Signing in securely...
                     </>
                   ) : (
                     <>

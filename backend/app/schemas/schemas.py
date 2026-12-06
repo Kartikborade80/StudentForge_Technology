@@ -17,6 +17,34 @@ class ResetRequestBody(BaseModel):
     identifier: str = Field(min_length=2)
 
 
+class AdminMfaVerifyBody(BaseModel):
+    challenge_token: str = Field(min_length=10)
+    code: str = Field(min_length=6, max_length=8)
+
+
+class AdminMfaEmailOtpBody(BaseModel):
+    challenge_token: str = Field(min_length=10)
+
+
+class StudentProfileUpdateBody(BaseModel):
+    full_name: Optional[str] = Field(default=None, min_length=2)
+    phone: Optional[str] = None
+    college: Optional[str] = None
+    degree_program: Optional[str] = None
+    semester: Optional[str] = None
+
+
+class ChangePasswordBody(BaseModel):
+    current_password: str = Field(min_length=1)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class ProjectDecisionBody(BaseModel):
+    decision: str  # APPROVED | REJECTED
+    reason: Optional[str] = None
+    progress_percent: Optional[int] = Field(default=None, ge=0, le=100)
+
+
 class TeamMemberInput(BaseModel):
     full_name: str = ""
     email: str = ""
@@ -244,6 +272,7 @@ class SiteSettingPatchBody(BaseModel):
     founder_phone: Optional[str] = None
     founder_linkedin: Optional[str] = None
     founder_github: Optional[str] = None
+    founder_portfolio: Optional[str] = None
     company_email: Optional[str] = None
     company_phone: Optional[str] = None
     company_address: Optional[str] = None

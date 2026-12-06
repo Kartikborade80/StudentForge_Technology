@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { Menu, X, ShieldCheck, ArrowRight, UserCheck } from "lucide-react";
+import { Menu, X, ArrowRight, UserCheck } from "lucide-react";
 
 interface NavbarProps {
   companyName?: string;
@@ -108,18 +108,11 @@ export function Navbar({ companyName = "StudentForge" }: NavbarProps) {
 
         <div className="hidden items-center gap-5 md:flex">
           <Link
-            href="/admin/login"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-300 transition-colors hover:text-white"
-          >
-            <ShieldCheck className="h-3.5 w-3.5 text-violet-300" />
-            Admin Portal
-          </Link>
-          <Link
             href="/login"
             className="inline-flex items-center gap-1.5 text-sm font-medium text-white/90 transition-colors hover:text-white"
           >
             <UserCheck className="h-4 w-4 text-violet-300" />
-            Log In
+            Student Log In
           </Link>
           <Link
             href="/submit-project"
@@ -160,13 +153,6 @@ export function Navbar({ companyName = "StudentForge" }: NavbarProps) {
                 className="rounded-md border border-white/15 px-3 py-2 text-center text-sm font-medium text-white"
               >
                 Student Log In
-              </Link>
-              <Link
-                href="/admin/login"
-                onClick={() => setOpen(false)}
-                className="rounded-md border border-white/10 px-3 py-2 text-center text-xs font-medium text-slate-300"
-              >
-                Administrator Portal
               </Link>
               <Link
                 href="/submit-project"

@@ -8,12 +8,19 @@ import {
   apiFetch,
   clearStoredToken,
   downloadAuthedFile,
+  setStoredToken,
+  uploadAuthedFileWithProgress,
 } from "@/lib/api";
 import {
   formatDateShort,
   formatInr,
   PROJECT_STATUS_META,
+  toTelHref,
 } from "@/lib/utils";
+import {
+  DashboardSkeleton,
+  ProcessingModal,
+} from "@/components/ui/LoadingStates";
 import {
   Bell,
   Check,
@@ -25,12 +32,14 @@ import {
   GitBranch,
   Globe,
   Home,
+  KeyRound,
   Loader2,
   LogOut,
   Mail,
   Phone,
   Plus,
   Receipt,
+  Save,
   Server,
   Sparkles,
   Trash2,
@@ -165,8 +174,10 @@ interface CurrentUserDTO {
   email: string;
   role: string;
   full_name: string;
+  phone: string | null;
   college: string | null;
   degree_program: string | null;
+  semester: string | null;
 }
 
 export function StudentDashboardClient() {
@@ -202,7 +213,27 @@ export function StudentDashboardClient() {
   const [docType, setDocType] = useState("ABSTRACT");
   const [docFile, setDocFile] = useState<File | null>(null);
   const [docUploading, setDocUploading] = useState(false);
+  const [docUploadPercent, setDocUploadPercent] = useState<number | null>(null);
   const [docError, setDocError] = useState("");
+  const [downloadingInvoiceId, setDownloadingInvoiceId] = useState<string | null>(null);
+
+  // Profile & password management
+  const [showProfilePanel, setShowProfilePanel] = useState(false);
+  const [profileForm, setProfileForm] = useState({
+    full_name: "",
+    phone: "",
+    college: "",
+    degree_program: "",
+    semester: "",
+  });
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileFeedback, setProfileFeedback] = useState("");
+  const [pwForm, setPwForm] = useState({
+    current_password: "",
+    new_password: "",
+  });
+  const [pwSaving, setPwSaving] = useState(false);
+  const [pwFeedback, setPwFeedback] = useState("");
 
   const [notifFilter, setNotifFilter] = useState<"ALL" | "UNREAD">("ALL");
 
@@ -220,6 +251,15 @@ export function StudentDashboardClient() {
         return;
       }
       setUser(data.user);
+      if (data.user) {
+        setProfileForm({
+          full_name: data.user.full_name || "",
+          phone: data.user.phone || "",
+          college: data.user.college || "",
+          degree_program: data.user.degree_program || "",
+          semester: data.user.semester || "",
+        });
+      }
       setProjects(data.projects || []);
       setNotifications(data.notifications || []);
       if (data.projects?.length > 0) {
@@ -319,6 +359,7 @@ export function StudentDashboardClient() {
     e.preventDefault();
     if (!activeProject || !docFile) return;
     setDocUploading(true);
+    setDocUploadPercent(0);
     setDocError("");
     try {
       const formData = new FormData();
@@ -326,22 +367,92 @@ export function StudentDashboardClient() {
       formData.append("doc_type", docType);
       formData.append("file", docFile);
 
-      const res = await apiFetch(`/projects/${activeProject.id}/documents`, {
-        method: "POST",
-        body: formData,
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setDocError(data.error || data.detail || "Upload failed.");
+      const { status, data } = await uploadAuthedFileWithProgress(
+        `/projects/${activeProject.id}/documents`,
+        formData,
+        (pct) => setDocUploadPercent(pct)
+      );
+      if (status < 200 || status >= 300) {
+        setDocError(
+          String(data.error || data.detail || "Upload failed.")
+        );
       } else {
         setDocTitle("");
         setDocFile(null);
         await loadDashboard();
       }
-    } catch {
-      setDocError("Unable to upload file.");
+    } catch (err) {
+      setDocError(
+        err instanceof Error ? err.message : "Unable to upload file."
+      );
     } finally {
       setDocUploading(false);
+      setDocUploadPercent(null);
+    }
+  };
+
+  const handleDownloadInvoice = async (inv: DashboardInvoice) => {
+    setDownloadingInvoiceId(inv.id);
+    try {
+      await downloadAuthedFile(
+        `/projects/invoices/${inv.id}/pdf`,
+        `${inv.invoice_number}.pdf`
+      );
+    } finally {
+      setDownloadingInvoiceId(null);
+    }
+  };
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setProfileSaving(true);
+    setProfileFeedback("");
+    try {
+      const res = await apiFetch("/student/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(profileForm),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setUser(data.user);
+        setProfileFeedback("Profile updated cleanly.");
+      } else {
+        setProfileFeedback(data.detail || "Unable to update profile.");
+      }
+    } catch {
+      setProfileFeedback("Network error saving profile.");
+    } finally {
+      setProfileSaving(false);
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (pwForm.new_password.length < 8) {
+      setPwFeedback("New password must be at least 8 characters.");
+      return;
+    }
+    setPwSaving(true);
+    setPwFeedback("");
+    try {
+      const res = await apiFetch("/student/change-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(pwForm),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        if (data.access_token) setStoredToken(data.access_token);
+        setPwForm({ current_password: "", new_password: "" });
+        setPwFeedback("Password updated cleanly.");
+      } else {
+        setPwFeedback(data.detail || "Failed to update password.");
+      }
+    } catch {
+      setPwFeedback("Network error updating password.");
+    } finally {
+      setPwSaving(false);
     }
   };
 
@@ -368,16 +479,7 @@ export function StudentDashboardClient() {
   };
 
   if (loading) {
-    return (
-      <div className="min-h-screen bg-[#F8F9FC] flex items-center justify-center">
-        <div className="text-center">
-          <Loader2 className="mx-auto h-9 w-9 animate-spin text-[#5E24E4]" />
-          <p className="mt-3 text-sm font-medium text-slate-600">
-            Loading your StudentForge Workspace...
-          </p>
-        </div>
-      </div>
-    );
+    return <DashboardSkeleton title="Loading your StudentForge Workspace..." />;
   }
 
   const unreadCount = notifications.filter((n) => !n.is_read).length;
@@ -476,6 +578,14 @@ export function StudentDashboardClient() {
                 </select>
               )}
 
+              <button
+                type="button"
+                onClick={() => setShowProfilePanel((v) => !v)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-3.5 py-2.5 text-xs font-semibold text-white hover:bg-white/20 cursor-pointer"
+              >
+                <User className="h-4 w-4" />
+                {showProfilePanel ? "Hide Profile" : "Profile & Password"}
+              </button>
               <Link
                 href="/submit-project"
                 className="inline-flex items-center gap-1.5 rounded-lg bg-[#5E24E4] px-4 py-2.5 text-xs font-semibold text-white shadow-md hover:bg-[#6E35F3]"
@@ -489,6 +599,124 @@ export function StudentDashboardClient() {
       </header>
 
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 lg:px-8 space-y-8">
+        {showProfilePanel && (
+          <section className="rounded-2xl border border-slate-200 bg-white p-6 card-surface grid grid-cols-1 gap-8 lg:grid-cols-2">
+            <form onSubmit={handleSaveProfile} className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="font-display text-lg font-bold text-slate-900">
+                  Update Student Profile
+                </h2>
+                {profileFeedback && (
+                  <span className="text-xs font-semibold text-emerald-700">
+                    {profileFeedback}
+                  </span>
+                )}
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <input
+                  type="text"
+                  required
+                  placeholder="Full Name"
+                  value={profileForm.full_name}
+                  onChange={(e) =>
+                    setProfileForm({ ...profileForm, full_name: e.target.value })
+                  }
+                  className="h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm"
+                />
+                <input
+                  type="text"
+                  placeholder="Phone Number"
+                  value={profileForm.phone}
+                  onChange={(e) =>
+                    setProfileForm({ ...profileForm, phone: e.target.value })
+                  }
+                  className="h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm"
+                />
+                <input
+                  type="text"
+                  placeholder="College / University"
+                  value={profileForm.college}
+                  onChange={(e) =>
+                    setProfileForm({ ...profileForm, college: e.target.value })
+                  }
+                  className="h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm"
+                />
+                <input
+                  type="text"
+                  placeholder="Degree / Branch"
+                  value={profileForm.degree_program}
+                  onChange={(e) =>
+                    setProfileForm({
+                      ...profileForm,
+                      degree_program: e.target.value,
+                    })
+                  }
+                  className="h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={profileSaving}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#5E24E4] px-4 py-2 text-xs font-semibold text-white hover:bg-[#6E35F3] disabled:opacity-60 cursor-pointer"
+              >
+                {profileSaving ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Save className="h-3.5 w-3.5" />
+                )}
+                {profileSaving ? "Saving Profile..." : "Save Profile"}
+              </button>
+            </form>
+
+            <form onSubmit={handleChangePassword} className="space-y-3 border-t pt-6 lg:border-t-0 lg:border-l lg:pl-8 lg:pt-0 border-slate-100">
+              <div className="flex items-center justify-between">
+                <h2 className="font-display text-lg font-bold text-slate-900">
+                  Change Account Password
+                </h2>
+                {pwFeedback && (
+                  <span className="text-xs font-semibold text-[#5E24E4]">
+                    {pwFeedback}
+                  </span>
+                )}
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <input
+                  type="password"
+                  required
+                  placeholder="Current Password"
+                  value={pwForm.current_password}
+                  onChange={(e) =>
+                    setPwForm({ ...pwForm, current_password: e.target.value })
+                  }
+                  className="h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm"
+                />
+                <input
+                  type="password"
+                  required
+                  minLength={8}
+                  placeholder="New Password (8+ chars)"
+                  value={pwForm.new_password}
+                  onChange={(e) =>
+                    setPwForm({ ...pwForm, new_password: e.target.value })
+                  }
+                  className="h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={pwSaving}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60 cursor-pointer"
+              >
+                {pwSaving ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <KeyRound className="h-3.5 w-3.5" />
+                )}
+                {pwSaving ? "Updating Password..." : "Update Password"}
+              </button>
+            </form>
+          </section>
+        )}
         {!activeProject ? (
           <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center card-surface">
             <Sparkles className="mx-auto h-10 w-10 text-[#5E24E4]" />
@@ -761,12 +989,31 @@ export function StudentDashboardClient() {
                       className="inline-flex h-9 items-center justify-center gap-1 rounded-lg bg-[#5E24E4] px-3 text-xs font-semibold text-white hover:bg-[#6E35F3] disabled:opacity-50 sm:col-span-2 cursor-pointer"
                     >
                       {docUploading ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <>
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          {docUploadPercent !== null ? `${docUploadPercent}%` : "Uploading..."}
+                        </>
                       ) : (
-                        <Upload className="h-3.5 w-3.5" />
+                        <>
+                          <Upload className="h-3.5 w-3.5" />
+                          Upload
+                        </>
                       )}
-                      Upload
                     </button>
+                    {docUploading && docUploadPercent !== null && (
+                      <div className="sm:col-span-12 space-y-1">
+                        <div className="flex justify-between text-[11px] font-medium text-[#5E24E4]">
+                          <span>Uploading your documents...</span>
+                          <span>{docUploadPercent}%</span>
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+                          <div
+                            className="h-full bg-[#5E24E4] transition-all duration-150"
+                            style={{ width: `${docUploadPercent}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
                   </form>
 
                   {activeProject.documents.length === 0 ? (
@@ -1215,16 +1462,18 @@ export function StudentDashboardClient() {
                         </div>
                         <button
                           type="button"
-                          onClick={() =>
-                            downloadAuthedFile(
-                              `/projects/invoices/${inv.id}/pdf`,
-                              `${inv.invoice_number}.pdf`
-                            )
-                          }
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#5E24E4] px-3 py-1.5 font-semibold text-white hover:bg-[#6E35F3] cursor-pointer"
+                          disabled={downloadingInvoiceId === inv.id}
+                          onClick={() => handleDownloadInvoice(inv)}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#5E24E4] px-3 py-1.5 font-semibold text-white hover:bg-[#6E35F3] disabled:opacity-60 cursor-pointer"
                         >
-                          <Download className="h-3.5 w-3.5" />
-                          Download PDF
+                          {downloadingInvoiceId === inv.id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Download className="h-3.5 w-3.5" />
+                          )}
+                          {downloadingInvoiceId === inv.id
+                            ? "Generating your invoice..."
+                            : "Download PDF"}
                         </button>
                       </div>
                     ))}
@@ -1274,9 +1523,12 @@ export function StudentDashboardClient() {
                         </div>
                         <div className="flex items-center gap-2 text-slate-800">
                           <Phone className="h-3.5 w-3.5 text-[#5E24E4]" />
-                          <span className="font-medium">
+                          <a
+                            href={toTelHref(activeProject.developer.phone)}
+                            className="font-medium hover:underline"
+                          >
                             {activeProject.developer.phone}
-                          </span>
+                          </a>
                         </div>
                         <div className="text-[11px] text-slate-500 pt-1">
                           Stack: {activeProject.developer.specialization}
@@ -1392,6 +1644,11 @@ export function StudentDashboardClient() {
           </>
         )}
       </main>
+      <ProcessingModal
+        open={Boolean(downloadingInvoiceId)}
+        title="Generating your invoice..."
+        message="Preparing your official StudentForge Technology PDF invoice."
+      />
     </div>
   );
 }

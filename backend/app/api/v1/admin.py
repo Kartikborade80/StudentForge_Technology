@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from io import StringIO
 import re
 from fastapi import APIRouter, Depends, HTTPException, Response
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.core.security import require_admin
 from app.db.models import (
@@ -34,6 +34,7 @@ from app.schemas.schemas import (
     NotificationCreateBody,
     PackageBody,
     PackagePatchBody,
+    ProjectDecisionBody,
     ShowcaseBody,
     ShowcasePatchBody,
     SiteSettingPatchBody,
@@ -42,7 +43,12 @@ from app.schemas.schemas import (
 from app.api.v1.public import serialize_package, serialize_settings, serialize_showcase
 from app.api.v1.student import serialize_project_for_dashboard
 from app.services.auth_service import create_password_setup_token
-from app.services.email_service import send_password_reset_email
+from app.services.email_service import (
+    retry_email_log,
+    send_invoice_payment_email,
+    send_password_reset_email,
+    send_project_status_email,
+)
 
 router = APIRouter(prefix="/admin", tags=["Administrator Control Center"])
 
@@ -92,12 +98,26 @@ def get_admin_overview(
     )
     students = (
         db.query(User)
+        .options(
+            selectinload(User.projects_owned),
+            selectinload(User.team_memberships),
+        )
         .filter(User.role.in_(["STUDENT", "TEAM_MEMBER"]))
         .order_by(User.created_at.desc())
         .all()
     )
-    developers = db.query(Developer).order_by(Developer.created_at.asc()).all()
-    packages = db.query(Package).order_by(Package.sort_order.asc()).all()
+    developers = (
+        db.query(Developer)
+        .options(selectinload(Developer.projects))
+        .order_by(Developer.created_at.asc())
+        .all()
+    )
+    packages = (
+        db.query(Package)
+        .options(selectinload(Package.projects))
+        .order_by(Package.sort_order.asc())
+        .all()
+    )
     showcase = db.query(ShowcaseProject).order_by(ShowcaseProject.sort_order.asc()).all()
     notifications = (
         db.query(Notification)
@@ -109,6 +129,7 @@ def get_admin_overview(
     inquiries = db.query(ContactInquiry).order_by(ContactInquiry.created_at.desc()).all()
     invoices = db.query(Invoice).order_by(Invoice.issued_at.desc()).all()
     email_logs = db.query(EmailLog).order_by(EmailLog.created_at.desc()).limit(50).all()
+    audit_logs = db.query(AuditLog).order_by(AuditLog.created_at.desc()).limit(80).all()
     faqs = db.query(FAQ).order_by(FAQ.sort_order.asc()).all()
 
     total_revenue = sum(float(inv.amount_paid_inr) for inv in invoices)
@@ -239,6 +260,18 @@ def get_admin_overview(
             }
             for e in email_logs
         ],
+        "audit_logs": [
+            {
+                "id": a.id,
+                "actor_email": a.actor_email,
+                "action": a.action,
+                "resource_type": a.resource_type,
+                "resource_id": a.resource_id,
+                "details": a.details or {},
+                "created_at": a.created_at.isoformat(),
+            }
+            for a in audit_logs
+        ],
     }
 
 
@@ -312,9 +345,20 @@ def update_project(
     admin: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
-    proj = db.query(ProjectRequest).filter(ProjectRequest.id == project_id).first()
+    proj = (
+        db.query(ProjectRequest)
+        .options(
+            joinedload(ProjectRequest.student),
+            joinedload(ProjectRequest.invoices),
+        )
+        .filter(ProjectRequest.id == project_id)
+        .first()
+    )
     if not proj:
         raise HTTPException(status_code=404, detail="Project not found.")
+
+    prev_status = proj.status
+    prev_payment_status = proj.payment_status
 
     if payload.status is not None:
         proj.status = payload.status
@@ -324,6 +368,11 @@ def update_project(
         proj.developer_id = payload.developer_id or None
     if payload.payment_status is not None:
         proj.payment_status = payload.payment_status
+        for inv in proj.invoices:
+            inv.status = payload.payment_status
+            if payload.payment_status == "PAID":
+                inv.amount_paid_inr = inv.total_inr
+                inv.balance_due_inr = 0.0
     if payload.github_repo_url is not None:
         proj.github_repo_url = payload.github_repo_url.strip() or None
     if payload.github_branch is not None:
@@ -343,7 +392,10 @@ def update_project(
     if payload.target_deadline is not None:
         proj.target_deadline = payload.target_deadline.strip() or None
 
-    if payload.notify_team:
+    status_changed = payload.status is not None and payload.status != prev_status
+    payment_changed = payload.payment_status is not None and payload.payment_status != prev_payment_status
+
+    if payload.notify_team or status_changed:
         db.add(
             Notification(
                 title=f"Project Update: {proj.title}",
@@ -357,10 +409,101 @@ def update_project(
                 created_by_name="StudentForge Engineering",
             )
         )
+        send_project_status_email(
+            db,
+            to_email=proj.student.email,
+            full_name=proj.student.full_name,
+            user_code=proj.student.user_code,
+            order_code=proj.order_code,
+            project_title=proj.title,
+            status=proj.status,
+            progress_percent=proj.progress_percent,
+            reason_or_note=proj.resource_notes,
+            github_repo_url=proj.github_repo_url,
+            live_domain_url=proj.live_domain_url,
+        )
+
+    if payment_changed and proj.invoices:
+        inv = proj.invoices[0]
+        send_invoice_payment_email(
+            db,
+            to_email=proj.student.email,
+            full_name=proj.student.full_name,
+            user_code=proj.student.user_code,
+            invoice_number=inv.invoice_number,
+            order_code=proj.order_code,
+            project_title=proj.title,
+            payment_status=proj.payment_status,
+            amount_paid=float(inv.amount_paid_inr),
+            balance_due=float(inv.balance_due_inr),
+        )
 
     _record_audit(db, admin, "UPDATE_PROJECT", "project_requests", proj.id, {"status": proj.status, "progress": proj.progress_percent})
     db.commit()
     return {"success": True}
+
+
+@router.post("/projects/{project_id}/decision")
+def decide_project_request(
+    project_id: str,
+    payload: ProjectDecisionBody,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    decision = payload.decision.strip().upper()
+    if decision not in ("APPROVED", "REJECTED"):
+        raise HTTPException(status_code=400, detail="Decision must be APPROVED or REJECTED.")
+
+    proj = (
+        db.query(ProjectRequest)
+        .options(joinedload(ProjectRequest.student))
+        .filter(ProjectRequest.id == project_id)
+        .first()
+    )
+    if not proj:
+        raise HTTPException(status_code=404, detail="Project not found.")
+
+    proj.status = decision
+    if payload.progress_percent is not None:
+        proj.progress_percent = payload.progress_percent
+    elif decision == "APPROVED" and proj.progress_percent < 20:
+        proj.progress_percent = 20
+    if payload.reason:
+        proj.resource_notes = payload.reason.strip()
+
+    db.add(
+        Notification(
+            title=f"Project {decision.title()}: {proj.title}",
+            message=payload.reason.strip() if payload.reason else f"Your project request {proj.order_code} is now {decision}.",
+            type="ANNOUNCEMENT",
+            scope="PROJECT",
+            project_id=proj.id,
+            created_by_name=admin.full_name,
+        )
+    )
+    email_log = send_project_status_email(
+        db,
+        to_email=proj.student.email,
+        full_name=proj.student.full_name,
+        user_code=proj.student.user_code,
+        order_code=proj.order_code,
+        project_title=proj.title,
+        status=decision,
+        progress_percent=proj.progress_percent,
+        reason_or_note=payload.reason,
+        github_repo_url=proj.github_repo_url,
+        live_domain_url=proj.live_domain_url,
+    )
+    _record_audit(
+        db,
+        admin,
+        f"PROJECT_{decision}",
+        "project_requests",
+        proj.id,
+        {"order_code": proj.order_code, "reason": payload.reason or ""},
+    )
+    db.commit()
+    return {"success": True, "status": proj.status, "email_status": email_log.status}
 
 
 @router.delete("/projects/{project_id}")
@@ -467,6 +610,40 @@ def update_student(
         user.semester = payload.semester.strip() or None
     if payload.is_active is not None:
         user.is_active = payload.is_active
+    db.commit()
+    return {"success": True}
+
+
+@router.post("/email-logs/{log_id}/retry")
+def retry_failed_email(
+    log_id: str,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    entry = db.query(EmailLog).filter(EmailLog.id == log_id).first()
+    if not entry:
+        raise HTTPException(status_code=404, detail="Email log entry not found.")
+    updated = retry_email_log(db, entry)
+    _record_audit(db, admin, "RETRY_EMAIL", "email_logs", log_id, {"status": updated.status, "to": updated.to_email})
+    db.commit()
+    return {
+        "success": updated.status == "SENT_SMTP",
+        "status": updated.status,
+        "error_message": updated.error_message,
+    }
+
+
+@router.delete("/students/{student_id}")
+def delete_student_account(
+    student_id: str,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    user = db.query(User).filter(User.id == student_id, User.role != "ADMIN").first()
+    if not user:
+        raise HTTPException(status_code=404, detail="Student not found.")
+    _record_audit(db, admin, "DELETE_STUDENT", "users", student_id, {"user_code": user.user_code, "email": user.email})
+    db.delete(user)
     db.commit()
     return {"success": True}
 

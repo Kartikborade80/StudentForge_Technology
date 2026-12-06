@@ -3,7 +3,8 @@ import { fetchPublicSite } from "@/lib/api";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { ContactForm } from "@/components/ContactForm";
-import { Mail, Phone, MapPin, Clock, ArrowRight } from "lucide-react";
+import { Mail, Phone, MapPin, Clock, ArrowRight, MessageCircle } from "lucide-react";
+import { DEFAULT_SUPPORT_PHONE, toTelHref, toWhatsAppHref } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -47,9 +48,12 @@ export default async function ContactPage() {
                     <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
                       Official Email
                     </div>
-                    <div className="mt-0.5 text-sm font-semibold text-slate-900">
+                    <a
+                      href={`mailto:${settings?.company_email || "kartikborade2006@gmail.com"}`}
+                      className="mt-0.5 inline-block text-sm font-semibold text-slate-900 hover:text-[#5E24E4]"
+                    >
                       {settings?.company_email || "kartikborade2006@gmail.com"}
-                    </div>
+                    </a>
                   </div>
                 </div>
 
@@ -57,12 +61,35 @@ export default async function ContactPage() {
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-violet-50 text-[#5E24E4]">
                     <Phone className="h-5 w-5" />
                   </div>
-                  <div>
+                  <div className="space-y-1.5">
                     <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
                       Phone / WhatsApp Mentorship
                     </div>
-                    <div className="mt-0.5 text-sm font-semibold text-slate-900">
-                      {settings?.company_phone || "+91 98230 45120"}
+                    <div>
+                      <a
+                        href={toTelHref(settings?.company_phone)}
+                        className="text-sm font-semibold text-slate-900 hover:text-[#5E24E4]"
+                      >
+                        {settings?.company_phone || DEFAULT_SUPPORT_PHONE}
+                      </a>
+                    </div>
+                    <div className="flex flex-wrap gap-2 pt-0.5">
+                      <a
+                        href={toTelHref(settings?.company_phone)}
+                        className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:border-violet-300 hover:text-[#5E24E4]"
+                      >
+                        <Phone className="h-3 w-3" />
+                        Call Now
+                      </a>
+                      <a
+                        href={toWhatsAppHref(settings?.company_phone)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700"
+                      >
+                        <MessageCircle className="h-3 w-3" />
+                        WhatsApp Chat
+                      </a>
                     </div>
                   </div>
                 </div>
@@ -120,7 +147,7 @@ export default async function ContactPage() {
                   Send Us a Message
                 </h2>
                 <p className="text-sm text-slate-500 mb-6">
-                  All inquiries are persisted via FastAPI to our Administrative Portal.
+                  All inquiries are logged securely and dispatched via email to our engineering desk.
                 </p>
                 <ContactForm />
               </div>

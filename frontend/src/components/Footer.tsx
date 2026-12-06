@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { BrandMark } from "./Navbar";
-import { Mail, Phone, MapPin, ShieldCheck, ArrowUpRight } from "lucide-react";
+import { Mail, Phone, MapPin, MessageCircle, ArrowUpRight } from "lucide-react";
 import { SiteSettingDTO } from "@/lib/api";
+import { DEFAULT_SUPPORT_PHONE, toTelHref, toWhatsAppHref } from "@/lib/utils";
 
 interface FooterProps {
   settings?: SiteSettingDTO | null;
@@ -13,10 +14,10 @@ export function Footer({ settings }: FooterProps) {
     settings?.tagline ||
     "Precision Engineering for Academic & Technical Innovation";
   const email = settings?.company_email || "kartikborade2006@gmail.com";
-  const phone = settings?.company_phone || "+91 98230 45120";
+  const phone = settings?.company_phone || DEFAULT_SUPPORT_PHONE;
   const address =
     settings?.company_address ||
-    "Innovation Hub, Tech Park Road, Pune, Maharashtra 411045";
+    "Pune, Maharashtra, India";
 
   return (
     <footer className="bg-[#0C0922] text-slate-300 border-t border-white/10">
@@ -33,11 +34,26 @@ export function Footer({ settings }: FooterProps) {
             <div className="space-y-2 text-xs text-slate-400 pt-1">
               <div className="flex items-center gap-2">
                 <Mail className="h-3.5 w-3.5 text-violet-400 shrink-0" />
-                <span>{email}</span>
+                <a href={`mailto:${email}`} className="hover:text-white transition-colors">
+                  {email}
+                </a>
               </div>
               <div className="flex items-center gap-2">
                 <Phone className="h-3.5 w-3.5 text-violet-400 shrink-0" />
-                <span>{phone}</span>
+                <a href={toTelHref(phone)} className="hover:text-white transition-colors">
+                  {phone}
+                </a>
+              </div>
+              <div className="flex items-center gap-2">
+                <MessageCircle className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                <a
+                  href={toWhatsAppHref(phone)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-emerald-300 hover:text-emerald-200 transition-colors"
+                >
+                  WhatsApp Consultation
+                </a>
               </div>
               <div className="flex items-start gap-2">
                 <MapPin className="h-3.5 w-3.5 text-violet-400 shrink-0 mt-0.5" />
@@ -76,7 +92,7 @@ export function Footer({ settings }: FooterProps) {
 
           <div>
             <h4 className="font-display text-sm font-semibold uppercase tracking-wider text-white mb-4">
-              Student &amp; Admin Portals
+              Student Portal &amp; Actions
             </h4>
             <ul className="space-y-2.5 text-sm">
               <li>
@@ -99,13 +115,15 @@ export function Footer({ settings }: FooterProps) {
                 </Link>
               </li>
               <li>
-                <Link
-                  href="/admin/login"
-                  className="inline-flex items-center gap-1.5 hover:text-white transition-colors"
+                <a
+                  href={toWhatsAppHref(phone)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-emerald-300 hover:text-emerald-200 transition-colors"
                 >
-                  <ShieldCheck className="h-3.5 w-3.5 text-violet-400" />
-                  Company Admin Login
-                </Link>
+                  <MessageCircle className="h-3.5 w-3.5" />
+                  WhatsApp Mentorship ({phone})
+                </a>
               </li>
             </ul>
           </div>

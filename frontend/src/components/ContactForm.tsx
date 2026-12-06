@@ -56,7 +56,7 @@ export function ContactForm() {
           Inquiry Received
         </h3>
         <p className="mt-2 text-sm text-slate-600">
-          Thank you for contacting StudentForge Technology. Our engineering team will review your inquiry inside the admin portal and respond shortly.
+          Thank you for contacting StudentForge Technology. A confirmation email has been dispatched and our engineering team will respond shortly.
         </p>
         <button
           type="button"
@@ -175,7 +175,7 @@ export function ContactForm() {
         {loading ? (
           <>
             <Loader2 className="h-4 w-4 animate-spin" />
-            Sending Inquiry...
+            Sending email notification...
           </>
         ) : (
           <>

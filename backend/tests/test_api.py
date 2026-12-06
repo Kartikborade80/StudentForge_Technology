@@ -22,8 +22,45 @@ from app.core.config import Settings, get_settings  # noqa: E402
 from app.db.seed import ensure_tables_and_seed  # noqa: E402
 from app.db.session import engine  # noqa: E402
 from app.main import app  # noqa: E402
+from app.services.mfa_service import generate_totp_code  # noqa: E402
 
 get_settings.cache_clear()
+_ADMIN_TOTP_CACHE: dict[str, str] = {}
+
+
+def login_admin_with_mfa(client: TestClient, identifier: str = "ADM-2026-001", password: str = "Admin@Forge2026"):
+    step1 = client.post(
+        "/api/v1/auth/admin-login",
+        json={"identifier": identifier, "password": password},
+    )
+    assert step1.status_code == 200, step1.text
+    s1 = step1.json()
+    assert s1["mfa_required"] is True
+
+    # Challenge token must NOT grant direct admin overview access
+    assert (
+        client.get(
+            "/api/v1/admin/overview",
+            headers={"Authorization": f"Bearer {s1['challenge_token']}"},
+        ).status_code
+        == 401
+    )
+
+    if s1.get("manual_secret"):
+        _ADMIN_TOTP_CACHE[identifier] = s1["manual_secret"]
+    else:
+        assert "manual_secret" not in s1
+        assert "otpauth_uri" not in s1
+
+    secret = _ADMIN_TOTP_CACHE[identifier]
+    totp = generate_totp_code(secret)
+    step2 = client.post(
+        "/api/v1/auth/admin-mfa/verify",
+        json={"challenge_token": s1["challenge_token"], "code": totp},
+    )
+    assert step2.status_code == 200, step2.text
+    client.cookies.clear()
+    return step2.json(), s1
 
 
 @pytest.fixture(scope="module")
@@ -108,6 +145,15 @@ def test_health_and_public_endpoints(client: TestClient):
     assert data["developers"] == []
     assert len(data["faqs"]) >= 3
     assert data["settings"]["founder_email"] == "kartikborade2006@gmail.com"
+    assert data["settings"]["company_phone"] == "+91 8010374800"
+    assert data["settings"]["founder_title"] == "Founder, StudentForge Technology"
+    assert data["settings"]["founder_linkedin"] == "https://www.linkedin.com/in/kartikborade/"
+    assert data["settings"]["founder_github"] == "https://github.com/Kartikborade80"
+    assert data["settings"]["founder_portfolio"] == "https://kartik-borade-portfolio.vercel.app/"
+
+    # Security headers present
+    assert site.headers.get("x-content-type-options") == "nosniff"
+    assert site.headers.get("x-frame-options") == "DENY"
 
     # Showcase empty state & 404 check
     filtered = client.get("/api/v1/public/showcase")
@@ -152,13 +198,37 @@ def test_auth_boundaries_and_cross_tenant_isolation(client: TestClient):
         == 401
     )
 
-    # Seeded administrator login succeeds via admin-login
-    admin_res = client.post(
-        "/api/v1/auth/admin-login",
-        json={"identifier": "ADM-2026-001", "password": "Admin@Forge2026"},
+    # Seeded administrator login requires 2-step MFA; challenge cannot bypass MFA
+    admin_data, s1 = login_admin_with_mfa(client)
+    assert s1["mfa_setup_required"] is True
+    assert admin_data["user"]["role"] == "ADMIN"
+
+    # Second admin login never re-exposes manual_secret or otpauth_uri
+    admin_data_2, s2 = login_admin_with_mfa(client)
+    assert s2["mfa_setup_required"] is False
+    assert admin_data_2["user"]["role"] == "ADMIN"
+
+    # Verify logout revokes JWT immediately
+    logout_res = client.post(
+        "/api/v1/auth/logout",
+        headers={"Authorization": f"Bearer {admin_data_2['access_token']}"},
     )
-    assert admin_res.status_code == 200
-    assert admin_res.json()["user"]["role"] == "ADMIN"
+    assert logout_res.status_code == 200
+    assert (
+        client.get(
+            "/api/v1/admin/overview",
+            headers={"Authorization": f"Bearer {admin_data_2['access_token']}"},
+        ).status_code
+        == 401
+    )
+
+    # Admin password reset cannot be abused via public request-reset endpoint
+    reset_block = client.post(
+        "/api/v1/auth/request-reset",
+        json={"identifier": "ADM-2026-001"},
+    )
+    assert reset_block.status_code == 200
+    assert "email_preview" not in reset_block.json() or reset_block.json()["email_preview"] is None
 
 
 def test_full_e2e_purchase_team_documents_invoices_and_admin_cms(client: TestClient):
@@ -348,13 +418,36 @@ def test_full_e2e_purchase_team_documents_invoices_and_admin_cms(client: TestCli
         == 403
     )
 
-    # Admin full management & CMS mutations reflected publicly
-    admin_login = client.post(
-        "/api/v1/auth/admin-login",
-        json={"identifier": "ADM-2026-001", "password": "Admin@Forge2026"},
+    # Admin full management & CMS mutations reflected publicly (via MFA)
+    admin_login, _ = login_admin_with_mfa(client)
+    admin_headers = {"Authorization": f"Bearer {admin_login['access_token']}"}
+
+    # Test approve/reject decision workflow
+    dec_res = client.post(
+        f"/api/v1/admin/projects/{proj_id}/decision",
+        headers=admin_headers,
+        json={"decision": "APPROVED", "reason": "Approved for architecture sprint."},
     )
-    assert admin_login.status_code == 200
-    admin_headers = {"Authorization": f"Bearer {admin_login.json()['access_token']}"}
+    assert dec_res.status_code == 200
+    assert dec_res.json()["status"] == "APPROVED"
+
+    # Student profile update + password rotation
+    prof_res = client.patch(
+        "/api/v1/student/profile",
+        headers=lead_headers,
+        json={"phone": "+91 8010374800", "semester": "Sem 8 Honors"},
+    )
+    assert prof_res.status_code == 200
+    assert prof_res.json()["user"]["phone"] == "+91 8010374800"
+
+    pw_res = client.post(
+        "/api/v1/student/change-password",
+        headers=lead_headers,
+        json={"current_password": "SecurePassword@123", "new_password": "NewSecurePassword@456"},
+    )
+    assert pw_res.status_code == 200
+    assert client.get("/api/v1/student/dashboard", headers=lead_headers).status_code == 401
+    lead_headers = {"Authorization": f"Bearer {pw_res.json()['access_token']}"}
 
     dev_res = client.post(
         "/api/v1/admin/developers",
@@ -508,20 +601,54 @@ def test_coupon_bypass_free100_skips_package_and_payment(client: TestClient):
     assert data["amount_paid"] == 0.0
     assert data["payment_ref"].startswith("CPN-FREE100-")
 
-    # Cleanup
-    admin_login = client.post(
-        "/api/v1/auth/admin-login",
-        json={"identifier": "kartikborade2006@gmail.com", "password": os.environ["SEED_ADMIN_PASSWORD"]},
-    )
-    if admin_login.status_code != 200:
-        admin_login = client.post(
-            "/api/v1/auth/admin-login",
-            json={"identifier": "ADM-2026-001", "password": os.environ["SEED_ADMIN_PASSWORD"]},
-        )
-    admin_headers = {"Authorization": f"Bearer {admin_login.json()['access_token']}"}
+    # Cleanup via MFA Admin
+    admin_login, _ = login_admin_with_mfa(client)
+    admin_headers = {"Authorization": f"Bearer {admin_login['access_token']}"}
     ov = client.get("/api/v1/admin/overview", headers=admin_headers).json()
+    assert len(ov["audit_logs"]) >= 1
     proj = next(p for p in ov["projects"] if p["order_code"] == data["order_code"])
     assert proj["payment_status"] == "PAID"
     assert proj["invoices"][0]["total_inr"] == 0.0
     assert proj["invoices"][0]["balance_due_inr"] == 0.0
     assert client.delete(f"/api/v1/admin/projects/{proj['id']}", headers=admin_headers).status_code == 200
+
+
+def test_login_rate_limiting_and_csrf_cookie_protection(client: TestClient):
+    # Test brute-force lockout after MAX_FAILED_LOGIN_ATTEMPTS (5)
+    for _ in range(5):
+        r = client.post(
+            "/api/v1/auth/login",
+            json={"identifier": "bruteforce@college.edu", "password": "WrongPassword!"},
+        )
+        assert r.status_code == 401
+
+    locked = client.post(
+        "/api/v1/auth/login",
+        json={"identifier": "bruteforce@college.edu", "password": "WrongPassword!"},
+    )
+    assert locked.status_code == 429
+
+    # Test cookie-authenticated POST without matching X-CSRF-Token is blocked (403)
+    admin_login, _ = login_admin_with_mfa(client)
+    client.cookies.set("sf_access_token", admin_login["access_token"])
+    client.cookies.set("sf_csrf_token", "valid-csrf-cookie")
+    csrf_fail = client.post(
+        "/api/v1/admin/faqs",
+        json={"question": "Should Fail CSRF", "answer": "Blocked without header", "sort_order": 99},
+    )
+    assert csrf_fail.status_code == 403
+    csrf_ok = client.post(
+        "/api/v1/admin/faqs",
+        headers={"X-CSRF-Token": "valid-csrf-cookie"},
+        json={"question": "CSRF Header Verified FAQ", "answer": "Allowed cleanly", "sort_order": 99},
+    )
+    assert csrf_ok.status_code == 200
+    faq_id = csrf_ok.json()["faq_id"]
+    assert (
+        client.delete(
+            f"/api/v1/admin/faqs/{faq_id}",
+            headers={"Authorization": f"Bearer {admin_login['access_token']}"},
+        ).status_code
+        == 200
+    )
+    client.cookies.clear()

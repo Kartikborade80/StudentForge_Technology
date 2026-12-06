@@ -1,5 +1,7 @@
+import Image from "next/image";
 import Link from "next/link";
 import { fetchPublicSite } from "@/lib/api";
+import { DEFAULT_SUPPORT_PHONE, toTelHref, toWhatsAppHref } from "@/lib/utils";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import {
@@ -7,10 +9,13 @@ import {
   Briefcase,
   Code2,
   Compass,
+  ExternalLink,
   Github,
+  Globe,
   GraduationCap,
   Linkedin,
   Mail,
+  MessageCircle,
   Phone,
   Target,
   ArrowRight,
@@ -21,13 +26,12 @@ export const dynamic = "force-dynamic";
 
 export default async function AboutPage() {
   const { settings, developers } = await fetchPublicSite();
-
-  const founderInitials = (settings?.founder_name || "KB")
-    .replace(/^Er\.\s*/i, "")
-    .split(" ")
-    .map((w) => w[0])
-    .slice(0, 2)
-    .join("");
+  const founderPhone = settings?.founder_phone || DEFAULT_SUPPORT_PHONE;
+  const linkedinUrl =
+    settings?.founder_linkedin || "https://www.linkedin.com/in/kartikborade/";
+  const githubUrl = settings?.founder_github || "https://github.com/Kartikborade80";
+  const portfolioUrl =
+    settings?.founder_portfolio || "https://kartik-borade-portfolio.vercel.app/";
 
   return (
     <div className="min-h-screen flex flex-col bg-white">
@@ -134,8 +138,14 @@ export default async function AboutPage() {
             <div className="grid grid-cols-1 lg:grid-cols-12">
               <div className="hero-gradient flex flex-col justify-between p-8 text-white lg:col-span-5 sm:p-10">
                 <div>
-                  <div className="flex h-24 w-24 items-center justify-center rounded-2xl border border-white/20 bg-white/10 font-display text-3xl font-extrabold text-white backdrop-blur-md">
-                    {founderInitials}
+                  <div className="relative h-32 w-32 overflow-hidden rounded-2xl border-2 border-violet-300/40 bg-white/10 shadow-xl shadow-violet-950/50">
+                    <Image
+                      src="/images/founder-kartik-borade.jpg"
+                      alt="Kartik Borade — Founder, StudentForge Technology"
+                      width={256}
+                      height={256}
+                      className="h-full w-full object-cover object-top"
+                    />
                   </div>
                   <div className="mt-6 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-violet-200">
                     <Award className="h-3.5 w-3.5" />
@@ -145,45 +155,69 @@ export default async function AboutPage() {
                     {settings?.founder_name || "Kartik Borade"}
                   </h3>
                   <p className="mt-1 text-sm font-medium text-violet-200">
-                    {settings?.founder_title ||
-                      "Founder & Chief Systems Architect"}
+                    {settings?.founder_title || "Founder, StudentForge Technology"}
                   </p>
                 </div>
 
                 <div className="mt-8 space-y-3 border-t border-white/15 pt-6 text-sm text-slate-200">
                   <div className="flex items-center gap-2.5">
                     <Mail className="h-4 w-4 text-violet-300 shrink-0" />
-                    <span className="truncate">
+                    <a
+                      href={`mailto:${settings?.founder_email || "kartikborade2006@gmail.com"}`}
+                      className="truncate hover:text-white"
+                    >
                       {settings?.founder_email || "kartikborade2006@gmail.com"}
-                    </span>
+                    </a>
                   </div>
-                  <div className="flex items-center gap-2.5">
-                    <Phone className="h-4 w-4 text-violet-300 shrink-0" />
-                    <span>{settings?.founder_phone || "+91 98230 45120"}</span>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <a
+                      href={toTelHref(founderPhone)}
+                      className="inline-flex items-center gap-2 hover:text-white"
+                    >
+                      <Phone className="h-4 w-4 text-violet-300 shrink-0" />
+                      <span>{founderPhone}</span>
+                    </a>
+                    <a
+                      href={toWhatsAppHref(founderPhone)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded-md bg-emerald-500/20 border border-emerald-400/30 px-2 py-0.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/30"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" />
+                      WhatsApp
+                    </a>
                   </div>
-                  <div className="flex flex-wrap items-center gap-3 pt-2">
-                    {settings?.founder_linkedin && (
-                      <a
-                        href={settings.founder_linkedin}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/20"
-                      >
-                        <Linkedin className="h-3.5 w-3.5" />
-                        LinkedIn
-                      </a>
-                    )}
-                    {settings?.founder_github && (
-                      <a
-                        href={settings.founder_github}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/20"
-                      >
-                        <Github className="h-3.5 w-3.5" />
-                        GitHub
-                      </a>
-                    )}
+                  <div className="flex flex-wrap items-center gap-2.5 pt-2">
+                    <a
+                      href={linkedinUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-white/20"
+                    >
+                      <Linkedin className="h-3.5 w-3.5" />
+                      LinkedIn
+                      <ExternalLink className="h-3 w-3 opacity-75" />
+                    </a>
+                    <a
+                      href={githubUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-white/20"
+                    >
+                      <Github className="h-3.5 w-3.5" />
+                      GitHub
+                      <ExternalLink className="h-3 w-3 opacity-75" />
+                    </a>
+                    <a
+                      href={portfolioUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-violet-300/35 bg-[#5E24E4]/60 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#5E24E4]"
+                    >
+                      <Globe className="h-3.5 w-3.5" />
+                      Portfolio
+                      <ExternalLink className="h-3 w-3 opacity-75" />
+                    </a>
                   </div>
                 </div>
               </div>
