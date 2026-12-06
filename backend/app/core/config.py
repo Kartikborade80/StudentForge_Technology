@@ -26,9 +26,12 @@ class Settings(BaseSettings):
     DATABASE_URL: str = ""
 
     # Optional Supabase Storage / API Keys (Fresh Project)
+    # Supports both new Supabase keys (sb_publishable_... / sb_secret_...) and legacy JWT keys
     SUPABASE_URL: str = ""
     SUPABASE_ANON_KEY: str = ""
+    SUPABASE_PUBLISHABLE_KEY: str = ""
     SUPABASE_SERVICE_ROLE_KEY: str = ""
+    SUPABASE_SECRET_KEY: str = ""
     SUPABASE_STORAGE_BUCKET: str = "project-documents"
 
     # Gmail SMTP
@@ -67,6 +70,31 @@ class Settings(BaseSettings):
             sep = "&" if "?" in url else "?"
             url = f"{url}{sep}sslmode=require"
         return url
+
+    @staticmethod
+    def _clean_key(raw: str) -> str:
+        val = (raw or "").strip()
+        if not val or val.startswith("<") or "your-" in val or "YOUR_" in val:
+            return ""
+        return val
+
+    @property
+    def supabase_public_key(self) -> str:
+        return self._clean_key(self.SUPABASE_PUBLISHABLE_KEY) or self._clean_key(self.SUPABASE_ANON_KEY)
+
+    @property
+    def supabase_secret_key(self) -> str:
+        return self._clean_key(self.SUPABASE_SECRET_KEY) or self._clean_key(self.SUPABASE_SERVICE_ROLE_KEY)
+
+    @property
+    def supabase_key_mode(self) -> str:
+        sec = self.supabase_secret_key
+        pub = self.supabase_public_key
+        if sec.startswith("sb_secret_") or pub.startswith("sb_publishable_"):
+            return "publishable_secret"
+        if sec or pub:
+            return "legacy_jwt"
+        return "unconfigured"
 
     @property
     def is_postgres(self) -> bool:

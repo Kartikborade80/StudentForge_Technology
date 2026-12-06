@@ -59,6 +59,41 @@ def test_production_database_policy_rejects_sqlite():
     assert "sslmode=require" in normalized
 
 
+def test_supabase_publishable_and_secret_api_keys_headers():
+    from app.services.storage_service import build_supabase_headers
+
+    new_key_settings = Settings(
+        APP_ENV="test",
+        DATABASE_URL="sqlite:///:memory:",
+        SUPABASE_URL="https://itlaylotsdwiqtooorhv.supabase.co",
+        SUPABASE_ANON_KEY="sb_publishable_test_key",
+        SUPABASE_SERVICE_ROLE_KEY="sb_secret_test_key",
+    )
+    assert new_key_settings.supabase_key_mode == "publishable_secret"
+    headers = build_supabase_headers("application/pdf", cfg=new_key_settings)
+    assert headers == {"apikey": "sb_secret_test_key", "Content-Type": "application/pdf"}
+    assert "Authorization" not in headers
+
+    alias_settings = Settings(
+        APP_ENV="test",
+        DATABASE_URL="sqlite:///:memory:",
+        SUPABASE_PUBLISHABLE_KEY="sb_publishable_alias",
+        SUPABASE_SECRET_KEY="sb_secret_alias",
+    )
+    assert alias_settings.supabase_public_key == "sb_publishable_alias"
+    assert alias_settings.supabase_secret_key == "sb_secret_alias"
+
+    legacy_settings = Settings(
+        APP_ENV="test",
+        DATABASE_URL="sqlite:///:memory:",
+        SUPABASE_SERVICE_ROLE_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.legacy",
+    )
+    assert legacy_settings.supabase_key_mode == "legacy_jwt"
+    legacy_headers = build_supabase_headers(cfg=legacy_settings)
+    assert legacy_headers["apikey"].startswith("eyJ")
+    assert legacy_headers["Authorization"] == f"Bearer {legacy_settings.supabase_secret_key}"
+
+
 def test_health_and_public_endpoints(client: TestClient):
     r = client.get("/health")
     assert r.status_code == 200

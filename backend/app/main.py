@@ -57,4 +57,5 @@ def health_check():
         "service": settings.APP_NAME,
         "environment": settings.APP_ENV,
         "database_driver": "postgresql" if settings.is_postgres else "sqlite-test",
+        "supabase_storage": settings.supabase_key_mode if settings.SUPABASE_URL else "local",
     }

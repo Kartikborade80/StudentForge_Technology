@@ -2,15 +2,38 @@ import os
 import re
 import uuid
 from pathlib import Path
-from typing import Tuple
+from typing import Dict, Optional, Tuple
 
 import httpx
 from fastapi import HTTPException, UploadFile
 
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.core.logging import logger
 
 settings = get_settings()
+
+
+def build_supabase_headers(
+    content_type: Optional[str] = None,
+    cfg: Optional[Settings] = None,
+) -> Dict[str, str]:
+    """
+    Build auth headers for Supabase REST/Storage APIs.
+    New `sb_secret_...` / `sb_publishable_...` keys are NOT JWTs and must be sent on the
+    `apikey` header only (sending them in `Authorization: Bearer` triggers `Invalid JWT`).
+    Legacy `service_role` JWT keys require both `apikey` and `Authorization: Bearer`.
+    """
+    active = cfg or settings
+    key = active.supabase_secret_key
+    if not key:
+        return {}
+
+    headers: Dict[str, str] = {"apikey": key}
+    if not key.startswith("sb_"):
+        headers["Authorization"] = f"Bearer {key}"
+    if content_type:
+        headers["Content-Type"] = content_type
+    return headers
 
 ALLOWED_EXTENSIONS = {
     ".pdf", ".doc", ".docx", ".ppt", ".pptx",
@@ -58,24 +81,21 @@ async def store_project_file(
     relative_path = f"{project_id}/{unique_name}"
     mime_type = upload.content_type or "application/octet-stream"
 
-    # Try Supabase Storage first if service role key & URL are configured
-    if settings.SUPABASE_URL and settings.SUPABASE_SERVICE_ROLE_KEY:
+    # Try Supabase Storage first if Supabase URL & secret/service-role key are configured
+    supa_headers = build_supabase_headers(content_type=mime_type)
+    if settings.SUPABASE_URL and supa_headers:
         try:
             bucket = settings.SUPABASE_STORAGE_BUCKET
             storage_url = f"{settings.SUPABASE_URL.rstrip('/')}/storage/v1/object/{bucket}/{relative_path}"
             async with httpx.AsyncClient(timeout=20) as client:
                 resp = await client.post(
                     storage_url,
-                    headers={
-                        "Authorization": f"Bearer {settings.SUPABASE_SERVICE_ROLE_KEY}",
-                        "apikey": settings.SUPABASE_SERVICE_ROLE_KEY,
-                        "Content-Type": mime_type,
-                    },
+                    headers=supa_headers,
                     content=content,
                 )
             if resp.status_code in (200, 201):
                 return (clean_name, mime_type, relative_path, len(content), "SUPABASE_STORAGE")
-            logger.warning("Supabase Storage upload returned %s; falling back to local disk.", resp.status_code)
+            logger.warning("Supabase Storage upload returned HTTP %s; falling back to local disk.", resp.status_code)
         except Exception as exc:
             logger.warning("Supabase Storage unavailable (%s); storing locally.", exc)
 
@@ -90,16 +110,14 @@ async def store_project_file(
 
 
 async def read_stored_file(storage_backend: str, storage_path: str) -> bytes:
-    if storage_backend == "SUPABASE_STORAGE" and settings.SUPABASE_URL and settings.SUPABASE_SERVICE_ROLE_KEY:
+    supa_headers = build_supabase_headers()
+    if storage_backend == "SUPABASE_STORAGE" and settings.SUPABASE_URL and supa_headers:
         bucket = settings.SUPABASE_STORAGE_BUCKET
         storage_url = f"{settings.SUPABASE_URL.rstrip('/')}/storage/v1/object/{bucket}/{storage_path}"
         async with httpx.AsyncClient(timeout=20) as client:
             resp = await client.get(
                 storage_url,
-                headers={
-                    "Authorization": f"Bearer {settings.SUPABASE_SERVICE_ROLE_KEY}",
-                    "apikey": settings.SUPABASE_SERVICE_ROLE_KEY,
-                },
+                headers=supa_headers,
             )
             if resp.status_code == 200:
                 return resp.content
@@ -111,6 +129,18 @@ async def read_stored_file(storage_backend: str, storage_path: str) -> bytes:
 
 
 def delete_stored_file(storage_backend: str, storage_path: str) -> None:
+    if storage_backend == "SUPABASE_STORAGE":
+        supa_headers = build_supabase_headers()
+        if settings.SUPABASE_URL and supa_headers:
+            try:
+                bucket = settings.SUPABASE_STORAGE_BUCKET
+                storage_url = f"{settings.SUPABASE_URL.rstrip('/')}/storage/v1/object/{bucket}/{storage_path}"
+                with httpx.Client(timeout=15) as client:
+                    client.delete(storage_url, headers=supa_headers)
+            except Exception as exc:
+                logger.warning("Failed to delete remote Supabase Storage object (%s): %s", storage_path, exc)
+        return
+
     if storage_backend == "LOCAL":
         file_path = ensure_upload_dir() / storage_path
         if file_path.exists():
