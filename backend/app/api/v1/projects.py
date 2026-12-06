@@ -53,11 +53,38 @@ def _can_access_project(db: Session, project: ProjectRequest, user: User) -> boo
     return tm is not None
 
 
+FREE_BYPASS_COUPON = "FREE100%"
+
+
 @router.post("/submit")
 def submit_project_request(payload: ProjectSubmitRequest, db: Session = Depends(get_db)):
-    pkg = db.query(Package).filter(Package.id == payload.package_id).first()
-    if not pkg or not pkg.is_active:
-        raise HTTPException(status_code=400, detail="Selected package is invalid or unavailable.")
+    normalized_coupon = (payload.coupon_code or "").strip().upper()
+    is_coupon_bypass = normalized_coupon == FREE_BYPASS_COUPON
+    if normalized_coupon and not is_coupon_bypass:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid coupon code. Enter FREE100% to bypass package selection and payment.",
+        )
+
+    pkg: Optional[Package] = None
+    if payload.package_id:
+        pkg = db.query(Package).filter(Package.id == payload.package_id).first()
+        if not pkg or not pkg.is_active:
+            raise HTTPException(status_code=400, detail="Selected package is invalid or unavailable.")
+    elif is_coupon_bypass:
+        pkg = (
+            db.query(Package)
+            .filter(Package.is_active.is_(True))
+            .order_by(Package.is_popular.desc(), Package.sort_order.asc())
+            .first()
+        )
+        if not pkg:
+            raise HTTPException(status_code=400, detail="No active service configuration available.")
+    else:
+        raise HTTPException(
+            status_code=400,
+            detail="Please select a package or apply coupon code FREE100%.",
+        )
 
     lead_email = payload.email.lower().strip()
     seen_emails = {lead_email}
@@ -86,10 +113,11 @@ def submit_project_request(payload: ProjectSubmitRequest, db: Session = Depends(
             }
         )
 
-    if len(clean_team) + 1 > pkg.max_team_size:
+    effective_max_team = max(pkg.max_team_size, 4) if is_coupon_bypass else pkg.max_team_size
+    if len(clean_team) + 1 > effective_max_team:
         raise HTTPException(
             status_code=400,
-            detail=f"Package '{pkg.name}' supports up to {pkg.max_team_size} total team members (including lead).",
+            detail=f"Package '{pkg.name}' supports up to {effective_max_team} total team members (including lead).",
         )
 
     lead_user = db.query(User).filter(User.email == lead_email).first()
@@ -122,12 +150,27 @@ def submit_project_request(payload: ProjectSubmitRequest, db: Session = Depends(
             lead_user.semester = payload.semester.strip()
 
     order_code = generate_unique_order_code(db)
-    total_price = float(pkg.price_inr)
-    is_deposit = payload.payment_plan == "DEPOSIT_50"
-    amount_paid = round(total_price * 0.5, 2) if is_deposit else total_price
-    balance_due = round(total_price - amount_paid, 2)
-    payment_status = "PARTIAL" if is_deposit else "PAID"
-    tx_ref = f"TXN-SFT-{random.randint(100000, 999999)}"
+    if is_coupon_bypass:
+        total_price = 0.0
+        amount_paid = 0.0
+        balance_due = 0.0
+        payment_status = "PAID"
+        effective_payment_method = f"COUPON_BYPASS ({FREE_BYPASS_COUPON})"
+        invoice_notes = (
+            f"100% Coupon Bypass Applied ({FREE_BYPASS_COUPON}) — Package Selection Skipped"
+            if not payload.package_id
+            else f"100% Coupon Bypass Applied ({FREE_BYPASS_COUPON}) — {pkg.name}"
+        )
+        tx_ref = f"CPN-FREE100-{random.randint(100000, 999999)}"
+    else:
+        total_price = float(pkg.price_inr)
+        is_deposit = payload.payment_plan == "DEPOSIT_50"
+        amount_paid = round(total_price * 0.5, 2) if is_deposit else total_price
+        balance_due = round(total_price - amount_paid, 2)
+        payment_status = "PARTIAL" if is_deposit else "PAID"
+        effective_payment_method = payload.payment_method
+        invoice_notes = f"Package purchase: {pkg.name} ({payload.payment_plan})"
+        tx_ref = f"TXN-SFT-{random.randint(100000, 999999)}"
 
     project = ProjectRequest(
         order_code=order_code,
@@ -164,7 +207,7 @@ def submit_project_request(payload: ProjectSubmitRequest, db: Session = Depends(
         amount_paid_inr=amount_paid,
         balance_due_inr=balance_due,
         status=payment_status,
-        notes=f"Package purchase: {pkg.name} ({payload.payment_plan})",
+        notes=invoice_notes,
     )
     db.add(invoice)
     db.flush()
@@ -173,7 +216,7 @@ def submit_project_request(payload: ProjectSubmitRequest, db: Session = Depends(
         invoice_id=invoice.id,
         project_id=project.id,
         transaction_ref=tx_ref,
-        payment_method=payload.payment_method,
+        payment_method=effective_payment_method,
         amount_inr=amount_paid,
         status="SUCCESS",
     )

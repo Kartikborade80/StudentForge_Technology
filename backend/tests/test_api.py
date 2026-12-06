@@ -461,3 +461,67 @@ def test_full_e2e_purchase_team_documents_invoices_and_admin_cms(client: TestCli
     assert client.delete(f"/api/v1/admin/projects/{proj_id}", headers=admin_headers).status_code == 200
     assert client.delete(f"/api/v1/admin/projects/{other_proj_id}", headers=admin_headers).status_code == 200
     assert client.delete(f"/api/v1/admin/developers/{dev_id}", headers=admin_headers).status_code == 200
+
+
+def test_coupon_bypass_free100_skips_package_and_payment(client: TestClient):
+    # Invalid coupon rejected
+    bad = client.post(
+        "/api/v1/projects/submit",
+        json={
+            "coupon_code": "INVALID99",
+            "full_name": "Bad Coupon User",
+            "email": "badcoupon@college.edu",
+            "phone": "+91 98111 00001",
+            "college": "Test Poly",
+            "degree_program": "Diploma IT",
+            "title": "Invalid Coupon App",
+            "category": "Web Application",
+            "academic_level": "Diploma",
+            "tech_stack": "Next.js, FastAPI",
+            "description": "Should fail with invalid coupon.",
+        },
+    )
+    assert bad.status_code == 400
+
+    # Valid FREE100% coupon skips package_id & bypasses payment (₹0)
+    ok = client.post(
+        "/api/v1/projects/submit",
+        json={
+            "package_id": None,
+            "coupon_code": "free100%",
+            "payment_plan": "COUPON_FREE",
+            "payment_method": "COUPON_BYPASS (FREE100%)",
+            "full_name": "Coupon Bypass Student",
+            "email": "coupon.bypass@college.edu",
+            "phone": "+91 98111 00002",
+            "college": "Test Engineering College",
+            "degree_program": "B.Tech CSE",
+            "title": "Zero Payment Bypass Project",
+            "category": "Web Application",
+            "academic_level": "B.E. / B.Tech",
+            "tech_stack": "Next.js, Python FastAPI",
+            "description": "Submitted directly with FREE100% coupon bypass.",
+        },
+    )
+    assert ok.status_code == 200
+    data = ok.json()
+    assert data["amount_paid"] == 0.0
+    assert data["payment_ref"].startswith("CPN-FREE100-")
+
+    # Cleanup
+    admin_login = client.post(
+        "/api/v1/auth/admin-login",
+        json={"identifier": "kartikborade2006@gmail.com", "password": os.environ["SEED_ADMIN_PASSWORD"]},
+    )
+    if admin_login.status_code != 200:
+        admin_login = client.post(
+            "/api/v1/auth/admin-login",
+            json={"identifier": "ADM-2026-001", "password": os.environ["SEED_ADMIN_PASSWORD"]},
+        )
+    admin_headers = {"Authorization": f"Bearer {admin_login.json()['access_token']}"}
+    ov = client.get("/api/v1/admin/overview", headers=admin_headers).json()
+    proj = next(p for p in ov["projects"] if p["order_code"] == data["order_code"])
+    assert proj["payment_status"] == "PAID"
+    assert proj["invoices"][0]["total_inr"] == 0.0
+    assert proj["invoices"][0]["balance_due_inr"] == 0.0
+    assert client.delete(f"/api/v1/admin/projects/{proj['id']}", headers=admin_headers).status_code == 200

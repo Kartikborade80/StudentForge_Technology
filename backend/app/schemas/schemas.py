@@ -26,8 +26,9 @@ class TeamMemberInput(BaseModel):
 
 
 class ProjectSubmitRequest(BaseModel):
-    package_id: str
-    payment_plan: str = "FULL"  # FULL | DEPOSIT_50
+    package_id: Optional[str] = None
+    coupon_code: Optional[str] = None
+    payment_plan: str = "FULL"  # FULL | DEPOSIT_50 | COUPON_FREE
     payment_method: str = "UPI / Instant Academic Pay"
     full_name: str = Field(min_length=2)
     email: EmailStr

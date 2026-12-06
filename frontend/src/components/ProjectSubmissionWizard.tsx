@@ -18,6 +18,9 @@ import {
   KeyRound,
   ExternalLink,
   Receipt,
+  Tag,
+  Sparkles,
+  X,
 } from "lucide-react";
 
 interface TeamMemberDraft {
@@ -68,6 +71,10 @@ export function ProjectSubmissionWizard({
   const [selectedPkgId, setSelectedPkgId] = useState(defaultPkg?.id || "");
   const [paymentPlan, setPaymentPlan] = useState<"FULL" | "DEPOSIT_50">("FULL");
   const [paymentMethod, setPaymentMethod] = useState("UPI / Instant Academic Pay");
+  const [couponInput, setCouponInput] = useState("");
+  const [appliedCoupon, setAppliedCoupon] = useState("");
+  const [couponError, setCouponError] = useState("");
+  const [skipPackageSelection, setSkipPackageSelection] = useState(false);
 
   const [studentForm, setStudentForm] = useState({
     full_name: "",
@@ -96,10 +103,36 @@ export function ProjectSubmissionWizard({
     null
   );
 
+  const isCouponBypass = appliedCoupon === "FREE100%";
   const selectedPkg =
     packages.find((p) => p.id === selectedPkgId) || packages[0];
 
-  if (!selectedPkg) {
+  const applyCouponCode = (raw?: string) => {
+    const code = (raw ?? couponInput).trim().toUpperCase();
+    if (!code) {
+      setCouponError("Enter a coupon code (e.g. FREE100%).");
+      return;
+    }
+    if (code !== "FREE100%") {
+      setCouponError("Invalid coupon code. Enter FREE100% to bypass payment.");
+      return;
+    }
+    setCouponInput("FREE100%");
+    setAppliedCoupon("FREE100%");
+    setSkipPackageSelection(true);
+    setPaymentMethod("Coupon Code (Direct Bypass)");
+    setCouponError("");
+  };
+
+  const removeCouponCode = () => {
+    setAppliedCoupon("");
+    setCouponInput("");
+    setSkipPackageSelection(false);
+    setCouponError("");
+    setPaymentMethod("UPI / Instant Academic Pay");
+  };
+
+  if (!selectedPkg && !isCouponBypass) {
     return (
       <div className="mx-auto max-w-2xl rounded-2xl border border-slate-200 bg-white p-10 text-center card-surface">
         <h2 className="font-display text-xl font-bold text-slate-900">
@@ -118,13 +151,17 @@ export function ProjectSubmissionWizard({
     );
   }
 
-  const payableAmount = selectedPkg
-    ? paymentPlan === "DEPOSIT_50"
-      ? Math.round(selectedPkg.price_inr * 0.5)
-      : selectedPkg.price_inr
-    : 0;
+  const payableAmount = isCouponBypass
+    ? 0
+    : selectedPkg
+      ? paymentPlan === "DEPOSIT_50"
+        ? Math.round(selectedPkg.price_inr * 0.5)
+        : selectedPkg.price_inr
+      : 0;
 
-  const maxExtraMembers = Math.max(0, (selectedPkg?.max_team_size || 4) - 1);
+  const maxExtraMembers = isCouponBypass
+    ? Math.max(3, (selectedPkg?.max_team_size || 4) - 1)
+    : Math.max(0, (selectedPkg?.max_team_size || 4) - 1);
 
   const addTeamMemberRow = () => {
     if (teamMembers.length >= maxExtraMembers) return;
@@ -156,7 +193,7 @@ export function ProjectSubmissionWizard({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedPkg) return;
+    if (!isCouponBypass && !selectedPkg) return;
     setError("");
     setSubmitting(true);
 
@@ -165,9 +202,12 @@ export function ProjectSubmissionWizard({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          package_id: selectedPkg.id,
-          payment_plan: paymentPlan,
-          payment_method: paymentMethod,
+          package_id: isCouponBypass && skipPackageSelection ? null : selectedPkg?.id,
+          coupon_code: isCouponBypass ? appliedCoupon : null,
+          payment_plan: isCouponBypass ? "COUPON_FREE" : paymentPlan,
+          payment_method: isCouponBypass
+            ? "COUPON_BYPASS (FREE100%)"
+            : paymentMethod,
           ...studentForm,
           ...projectForm,
           team_members: teamMembers,
@@ -350,10 +390,76 @@ export function ProjectSubmissionWizard({
           <span className="text-xs font-bold uppercase tracking-wider text-[#5E24E4]">
             Step 1
           </span>
-          <h2 className="font-display text-xl font-bold text-slate-900 mb-5">
+          <h2 className="font-display text-xl font-bold text-slate-900 mb-4">
             Choose Your Engineering Package
           </h2>
 
+          {/* Direct Coupon Bypass (Skip Package Selection & Payment) */}
+          <div className="mb-5 rounded-xl border border-violet-200 bg-violet-50/60 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-bold text-slate-900">
+                <Tag className="h-4 w-4 text-[#5E24E4]" />
+                Have a Direct Bypass Coupon Code?
+              </div>
+              {isCouponBypass && (
+                <button
+                  type="button"
+                  onClick={removeCouponCode}
+                  className="inline-flex items-center gap-1 rounded-md bg-white px-2.5 py-1 text-[11px] font-semibold text-rose-600 border border-rose-200 hover:bg-rose-50 cursor-pointer"
+                >
+                  <X className="h-3 w-3" />
+                  Remove Coupon
+                </button>
+              )}
+            </div>
+            <p className="mt-1 text-xs text-slate-600">
+              Apply a valid bypass coupon code to skip package selection and bypass all further payment options.
+            </p>
+            <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+              <input
+                type="text"
+                value={couponInput}
+                onChange={(e) => {
+                  setCouponInput(e.target.value);
+                  if (couponError) setCouponError("");
+                }}
+                placeholder="Enter coupon code (e.g. FREE100%)"
+                disabled={isCouponBypass}
+                className="h-10 flex-1 rounded-lg border border-slate-200 bg-white px-3 text-sm font-mono uppercase text-slate-900 focus:border-[#5E24E4] focus:outline-none disabled:bg-slate-100"
+              />
+              {!isCouponBypass && (
+                <button
+                  type="button"
+                  onClick={() => applyCouponCode()}
+                  className="h-10 rounded-lg bg-[#5E24E4] px-4 text-xs font-semibold text-white hover:bg-[#6E35F3] cursor-pointer"
+                >
+                  Apply Coupon
+                </button>
+              )}
+            </div>
+            {couponError && (
+              <p className="mt-2 text-xs font-medium text-rose-600">
+                {couponError}
+              </p>
+            )}
+            {isCouponBypass && (
+              <div className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">
+                <span className="inline-flex items-center gap-1.5">
+                  <Sparkles className="h-4 w-4 text-emerald-600 shrink-0" />
+                  Coupon FREE100% applied — Package selection skipped &amp; payment bypassed (₹0 due).
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSkipPackageSelection((v) => !v)}
+                  className="shrink-0 underline text-emerald-700 hover:text-emerald-900 cursor-pointer"
+                >
+                  {skipPackageSelection ? "Select package anyway" : "Skip package"}
+                </button>
+              </div>
+            )}
+          </div>
+
+          {!(isCouponBypass && skipPackageSelection) && (
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             {packages.map((pkg) => {
               const selected = pkg.id === selectedPkg?.id;
@@ -393,6 +499,7 @@ export function ProjectSubmissionWizard({
               );
             })}
           </div>
+          )}
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-7 card-surface">
@@ -768,18 +875,20 @@ export function ProjectSubmissionWizard({
           <div className="flex items-center justify-between border-b border-slate-100 pb-4">
             <div>
               <div className="text-[11px] font-bold uppercase tracking-wider text-[#5E24E4]">
-                Package Summary
+                {isCouponBypass && skipPackageSelection ? "Direct Coupon Submission" : "Package Summary"}
               </div>
               <h3 className="font-display text-lg font-bold text-slate-900">
-                {selectedPkg?.name}
+                {isCouponBypass && skipPackageSelection
+                  ? "Package Selection Skipped"
+                  : selectedPkg?.name}
               </h3>
             </div>
             <span className="font-display text-xl font-extrabold text-slate-900">
-              {selectedPkg ? formatInr(selectedPkg.price_inr) : "—"}
+              {isCouponBypass ? "₹0" : selectedPkg ? formatInr(selectedPkg.price_inr) : "—"}
             </span>
           </div>
 
-          {selectedPkg && (
+          {selectedPkg && !(isCouponBypass && skipPackageSelection) && (
             <div className="mt-4 space-y-2 border-b border-slate-100 pb-4">
               <div className="text-xs font-semibold text-slate-700">
                 Included Deliverables:
@@ -798,58 +907,91 @@ export function ProjectSubmissionWizard({
             </div>
           )}
 
-          <div className="mt-4 space-y-2.5 border-b border-slate-100 pb-4">
-            <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Payment Option
+          {isCouponBypass ? (
+            <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs text-emerald-800 space-y-1.5">
+              <div className="font-bold flex items-center gap-1.5">
+                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                Payment Bypassed (FREE100%)
+              </div>
+              <p className="text-emerald-700">
+                Further payment options (UPI, Card, NetBanking, Deposit) are bypassed. Your project will be submitted directly at ₹0.
+              </p>
             </div>
-            <label className="flex items-center justify-between rounded-lg border border-slate-200 p-3 text-xs cursor-pointer hover:border-violet-300">
-              <span className="flex items-center gap-2 font-medium text-slate-800">
-                <input
-                  type="radio"
-                  name="paymentPlan"
-                  checked={paymentPlan === "FULL"}
-                  onChange={() => setPaymentPlan("FULL")}
-                  className="accent-[#5E24E4]"
-                />
-                100% Full Package Payment
-              </span>
-              <span className="font-bold text-slate-900">
-                {selectedPkg ? formatInr(selectedPkg.price_inr) : ""}
-              </span>
-            </label>
-            <label className="flex items-center justify-between rounded-lg border border-slate-200 p-3 text-xs cursor-pointer hover:border-violet-300">
-              <span className="flex items-center gap-2 font-medium text-slate-800">
-                <input
-                  type="radio"
-                  name="paymentPlan"
-                  checked={paymentPlan === "DEPOSIT_50"}
-                  onChange={() => setPaymentPlan("DEPOSIT_50")}
-                  className="accent-[#5E24E4]"
-                />
-                50% Kickoff Booking Deposit
-              </span>
-              <span className="font-bold text-slate-900">
-                {selectedPkg
-                  ? formatInr(Math.round(selectedPkg.price_inr * 0.5))
-                  : ""}
-              </span>
-            </label>
-          </div>
+          ) : (
+            <>
+              <div className="mt-4 space-y-2.5 border-b border-slate-100 pb-4">
+                <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Payment Option
+                </div>
+                <label className="flex items-center justify-between rounded-lg border border-slate-200 p-3 text-xs cursor-pointer hover:border-violet-300">
+                  <span className="flex items-center gap-2 font-medium text-slate-800">
+                    <input
+                      type="radio"
+                      name="paymentPlan"
+                      checked={paymentPlan === "FULL"}
+                      onChange={() => setPaymentPlan("FULL")}
+                      className="accent-[#5E24E4]"
+                    />
+                    100% Full Package Payment
+                  </span>
+                  <span className="font-bold text-slate-900">
+                    {selectedPkg ? formatInr(selectedPkg.price_inr) : ""}
+                  </span>
+                </label>
+                <label className="flex items-center justify-between rounded-lg border border-slate-200 p-3 text-xs cursor-pointer hover:border-violet-300">
+                  <span className="flex items-center gap-2 font-medium text-slate-800">
+                    <input
+                      type="radio"
+                      name="paymentPlan"
+                      checked={paymentPlan === "DEPOSIT_50"}
+                      onChange={() => setPaymentPlan("DEPOSIT_50")}
+                      className="accent-[#5E24E4]"
+                    />
+                    50% Kickoff Booking Deposit
+                  </span>
+                  <span className="font-bold text-slate-900">
+                    {selectedPkg
+                      ? formatInr(Math.round(selectedPkg.price_inr * 0.5))
+                      : ""}
+                  </span>
+                </label>
+              </div>
 
-          <div className="mt-4 space-y-2">
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Payment Channel
-            </label>
-            <select
-              value={paymentMethod}
-              onChange={(e) => setPaymentMethod(e.target.value)}
-              className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-800 focus:border-[#5E24E4] focus:outline-none"
-            >
-              <option>UPI / Instant Academic Pay</option>
-              <option>Debit / Credit Card</option>
-              <option>NetBanking / NEFT</option>
-            </select>
-          </div>
+              <div className="mt-4 space-y-2">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Payment Channel
+                </label>
+                <select
+                  value={paymentMethod}
+                  onChange={(e) => setPaymentMethod(e.target.value)}
+                  className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-800 focus:border-[#5E24E4] focus:outline-none"
+                >
+                  <option>UPI / Instant Academic Pay</option>
+                  <option>Debit / Credit Card</option>
+                  <option>NetBanking / NEFT</option>
+                  <option>Coupon Code (Direct Bypass)</option>
+                </select>
+                {paymentMethod === "Coupon Code (Direct Bypass)" && (
+                  <div className="mt-2 flex gap-2">
+                    <input
+                      type="text"
+                      value={couponInput}
+                      onChange={(e) => setCouponInput(e.target.value)}
+                      placeholder="Enter FREE100%"
+                      className="h-9 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-mono uppercase text-slate-900 focus:border-[#5E24E4] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => applyCouponCode()}
+                      className="h-9 rounded-lg bg-[#5E24E4] px-3 text-xs font-semibold text-white hover:bg-[#6E35F3] cursor-pointer"
+                    >
+                      Apply
+                    </button>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
 
           <div className="mt-5 flex items-center justify-between rounded-xl bg-slate-50 p-3.5">
             <span className="text-xs font-semibold text-slate-600">
@@ -869,6 +1011,11 @@ export function ProjectSubmissionWizard({
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />
                 Provisioning Account &amp; Invoice...
+              </>
+            ) : isCouponBypass ? (
+              <>
+                <Sparkles className="h-4 w-4" />
+                Submit Project Free (Coupon FREE100%)
               </>
             ) : (
               <>
