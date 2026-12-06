@@ -1,0 +1,88 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  --bg-hero-deep: #0c0922;
+  --bg-hero-mid: #1f124c;
+  --bg-hero-glow: #4f25c8;
+  --accent-primary: #5e24e4;
+  --accent-hover: #6e35f3;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: #ffffff;
+  color: #0f172a;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1,
+h2,
+h3,
+h4,
+.font-display {
+  font-family: var(--font-display);
+}
+
+/* Signature Feroot-inspired deep navy-blue & purple luminous hero gradient */
+.hero-gradient {
+  background-color: #100b2c;
+  background-image:
+    radial-gradient(ellipse 75% 75% at 15% 20%, rgba(105, 56, 239, 0.58) 0%, rgba(67, 30, 165, 0.25) 45%, transparent 75%),
+    radial-gradient(ellipse 65% 70% at 85% 15%, rgba(79, 44, 198, 0.42) 0%, transparent 65%),
+    radial-gradient(ellipse 80% 60% at 50% 100%, rgba(16, 11, 44, 0.95) 0%, #0d0924 100%),
+    linear-gradient(135deg, #271569 0%, #170f42 50%, #0f0a2c 100%);
+}
+
+.admin-gradient {
+  background-color: #0c0922;
+  background-image:
+    radial-gradient(ellipse 70% 80% at 12% 15%, rgba(94, 36, 228, 0.45) 0%, transparent 65%),
+    linear-gradient(145deg, #1b1147 0%, #0d0924 100%);
+}
+
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-float-slow {
+  animation: floatSlow 6s ease-in-out infinite;
+}
+
+.animate-fade-up {
+  animation: fadeSlideUp 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.card-elevated {
+  box-shadow: 0 22px 55px -15px rgba(12, 9, 34, 0.32), 0 4px 16px -4px rgba(12, 9, 34, 0.12);
+}
+
+.card-surface {
+  box-shadow: 0 6px 24px -6px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04);
+}

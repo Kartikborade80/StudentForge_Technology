@@ -1,0 +1,41 @@
+# Environments
+.env
+.env*.local
+frontend/.env
+frontend/.env*.local
+frontend/.vercel
+.vercel
+backend/.env
+backend/.env*.local
+
+# Frontend & Root Node artifacts
+node_modules/
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/build/
+frontend/*.tsbuildinfo
+frontend/next-env.d.ts
+
+# Backend Python & Logs
+backend/.venv/
+backend/venv/
+backend/__pycache__/
+**/__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+backend/.pytest_cache/
+backend/uploads/*
+!backend/uploads/.gitkeep
+logs/
+backend/logs/*
+!backend/logs/.gitkeep
+*.db
+*.sqlite3
+backend/*.db
+backend/*.sqlite3
+
+# Misc
+.DS_Store
+*.pem
